@@ -141,5 +141,5 @@ if "R.id.ofxcam_live_zoom" not in ui_text:
     anchor = "            buttons_permanent.add(main_activity.findViewById(R.id.settings));"
     if anchor not in ui_text:
         raise SystemExit("Could not locate permanent settings button in MainUI")
-    ui_text = ui_text.replace(anchor, anchor + "\\n            buttons_permanent.add(main_activity.findViewById(R.id.ofxcam_live_zoom));", 1)
+    ui_text = ui_text.replace(anchor, anchor + "\n            buttons_permanent.add(main_activity.findViewById(R.id.ofxcam_live_zoom));", 1)
     main_ui.write_text(ui_text, encoding="utf-8")
