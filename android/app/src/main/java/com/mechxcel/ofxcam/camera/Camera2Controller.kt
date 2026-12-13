@@ -299,6 +299,13 @@ class Camera2Controller(private val context: Context) {
         val camera = device ?: run { onStatus?.invoke("Camera is not ready"); return false }
         val preview = previewSurface ?: run { onStatus?.invoke("Preview surface unavailable"); return false }
         val info = deviceInfo ?: run { onStatus?.invoke("Camera information unavailable"); return false }
+        if (autoZoomTarget != null) {
+            val end = autoZoomTarget.coerceIn(info.zoomMin, info.zoomMax.coerceAtMost(18f))
+            if (end <= zoom + 0.05f || autoZoomDurationMs <= 0L) {
+                onStatus?.invoke("Choose a zoom target above the current zoom")
+                return false
+            }
+        }
         val output = File(context.cacheDir, "ofxcam_video_${System.currentTimeMillis()}.mp4")
         val recorder = try {
             MediaRecorder().apply {
