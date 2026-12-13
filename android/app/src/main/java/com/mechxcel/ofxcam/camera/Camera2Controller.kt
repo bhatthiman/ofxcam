@@ -13,7 +13,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Size
 import android.view.Surface
-import android.view.SurfaceHolder
 import kotlin.math.max
 
 data class PhysicalLensInfo(
