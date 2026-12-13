@@ -1,8 +1,13 @@
 package com.mechxcel.ofxcam
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,24 +27,77 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.mechxcel.ofxcam.camera.Camera2Controller
 
 private val Ink = Color(0xFF101820)
 private val Panel = Color(0xFF1B2A34)
 private val Mint = Color(0xFF91D5C3)
 
 class MainActivity : ComponentActivity() {
-    private val requestCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private lateinit var cameraController: Camera2Controller
+    private var permissionGranted by mutableStateOf(false)
+    private var cameraStatus by mutableStateOf("Camera permission required")
+
+    private val requestCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionGranted = granted
+        cameraStatus = if (granted) "Starting camera…" else "Camera permission denied"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) requestCamera.launch(Manifest.permission.CAMERA)
-        setContent { OfxcamApp() }
+        cameraController = Camera2Controller(this).apply {
+            onStatus = { message -> runOnUiThread { cameraStatus = message } }
+            onPhotoSaved = { bytes -> runOnUiThread { cameraStatus = savePhoto(bytes) } }
+        }
+        permissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        setContent {
+            OfxcamApp(
+                controller = cameraController,
+                hasPermission = permissionGranted,
+                status = cameraStatus,
+                onRequestPermission = { requestCamera.launch(Manifest.permission.CAMERA) }
+            )
+        }
+    }
+
+    private fun savePhoto(bytes: ByteArray): String {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "ofxcam_${System.currentTimeMillis()}.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ofxcam")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri: Uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return "Photo save failed"
+        return try {
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: error("Unable to open image destination")
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+            "Photo saved to Pictures/ofxcam"
+        } catch (error: Exception) {
+            contentResolver.delete(uri, null, null)
+            "Photo save failed: ${error.message}"
+        }
+    }
+
+    override fun onDestroy() {
+        if (::cameraController.isInitialized) cameraController.stop()
+        super.onDestroy()
     }
 }
 
 private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Effects("Effects"), Studio("Studio"), Gallery("Gallery") }
 
-@Composable private fun OfxcamApp() {
+@Composable private fun OfxcamApp(
+    controller: Camera2Controller,
+    hasPermission: Boolean,
+    status: String,
+    onRequestPermission: () -> Unit
+) {
     var tab by remember { mutableStateOf(Tab.Capture) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var effect by remember { mutableStateOf("Zoom Burst") }
@@ -64,8 +122,8 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
                     IconButton(onClick = { tab = Tab.Gallery }) { Icon(Icons.Default.Settings, "Settings", tint = Color.White) }
                 }
                 when(tab) {
-                    Tab.Capture -> CaptureScreen(zoom, { zoom = it }, mode, { mode = it })
-                    Tab.Zoom -> ZoomScreen(zoom, { zoom = it })
+                    Tab.Capture -> CaptureScreen(controller, hasPermission, status, zoom, { value -> zoom = value; controller.setZoom(value) }, mode, { mode = it }, onRequestPermission)
+                    Tab.Zoom -> ZoomScreen(zoom, { value -> zoom = value; controller.setZoom(value) })
                     Tab.Effects -> EffectScreen(false, effect, { effect = it }, simple, { simple = it }, intensity, { intensity = it }, centreX, { centreX = it }, centreY, { centreY = it })
                     Tab.Studio -> EffectScreen(true, effect, { effect = it }, simple, { simple = it }, intensity, { intensity = it }, centreX, { centreX = it }, centreY, { centreY = it })
                     Tab.Gallery -> GalleryScreen()
@@ -75,34 +133,102 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
     }
 }
 
-@Composable private fun CaptureScreen(zoom: Float, onZoom: (Float) -> Unit, mode: String, onMode: (String) -> Unit) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+@Composable private fun CameraPreview(controller: Camera2Controller, enabled: Boolean, modifier: Modifier = Modifier) {
+    var previewView by remember { mutableStateOf<SurfaceView?>(null) }
+    var callback by remember { mutableStateOf<SurfaceHolder.Callback?>(null) }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            SurfaceView(context).also { view ->
+                previewView = view
+                val surfaceCallback = object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) {
+                        if (enabled) controller.start(holder)
+                    }
+                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                    override fun surfaceDestroyed(holder: SurfaceHolder) { controller.stop() }
+                }
+                callback = surfaceCallback
+                view.holder.addCallback(surfaceCallback)
+            }
+        },
+        update = { view ->
+            if (enabled && view.holder.surface.isValid) {
+                // Reopening is handled by the permission-gated SurfaceHolder callback.
+            }
+        }
+    )
+
+    DisposableEffect(previewView, callback, enabled) {
+        onDispose {
+            if (previewView != null && callback != null) previewView?.holder?.removeCallback(callback!!)
+            controller.stop()
+        }
+    }
+}
+
+@Composable private fun CaptureScreen(
+    controller: Camera2Controller,
+    hasPermission: Boolean,
+    status: String,
+    zoom: Float,
+    onZoom: (Float) -> Unit,
+    mode: String,
+    onMode: (String) -> Unit,
+    onRequestPermission: () -> Unit
+) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            AssistChip(onClick = {}, label = { Text("4K INPUT") }); AssistChip(onClick = {}, label = { Text("30 FPS") }); AssistChip(onClick = {}, label = { Text("REAR") })
+            AssistChip(onClick = {}, label = { Text("CAMERA2") })
+            AssistChip(onClick = {}, label = { Text("REAR") })
+            AssistChip(onClick = {}, label = { Text("PHOTO") })
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF263640), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Camera, null, tint = Color.LightGray, modifier = Modifier.size(52.dp)); Text("Camera2 preview surface", color = Color.White); Text("Preview integration pending", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
+            if (hasPermission) {
+                CameraPreview(controller, true, Modifier.fillMaxSize())
+            } else {
+                Button(onClick = onRequestPermission) { Text("Allow camera access") }
+            }
         }
         Text("ZOOM  ${"%.1f".format(zoom)}×", color = Color.White, fontWeight = FontWeight.SemiBold)
         Slider(value = zoom, onValueChange = onZoom, valueRange = .5f..18f)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { listOf(.5f, 1f, 3f, 6f, 9f, 18f).forEach { z -> TextButton(onClick = { onZoom(z) }) { Text("${z}×", color = if (zoom == z) Mint else Color.White) } } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf(.5f, 1f, 3f, 6f, 9f, 18f).forEach { z ->
+                TextButton(onClick = { onZoom(z) }) { Text("${z}×", color = if (zoom == z) Mint else Color.White) }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = {}) { Icon(Icons.Default.Photo, "Gallery", tint = Color.White) }
-            SingleChoiceSegmentedButtonRow { listOf("PHOTO", "VIDEO").forEachIndexed { i, value -> SegmentedButton(selected = mode == value, onClick = { onMode(value) }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(value) } } }
-            Box(Modifier.size(64.dp).border(3.dp, Color.White, CircleShape).padding(6.dp).background(Color.White, CircleShape))
+            SingleChoiceSegmentedButtonRow {
+                listOf("PHOTO", "VIDEO").forEachIndexed { i, value ->
+                    SegmentedButton(selected = mode == value, onClick = { onMode(value) }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(value) }
+                }
+            }
+            IconButton(onClick = { if (hasPermission && mode == "PHOTO") controller.capturePhoto() }) {
+                Box(Modifier.size(62.dp).border(3.dp, Color.White, CircleShape).padding(6.dp).background(Color.White, CircleShape))
+            }
             IconButton(onClick = {}) { Icon(Icons.Default.Tune, "Controls", tint = Color.White) }
         }
-        Text("Native capture controls are being connected to Camera2.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        Text(status, color = Mint, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+        if (mode == "VIDEO") Text("Video recording is not connected yet.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
     }
 }
 
 @Composable private fun ZoomScreen(zoom: Float, onZoom: (Float) -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("ZOOM CONTROL", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text("${"%.2f".format(zoom)}×", color = Color.White, style = MaterialTheme.typography.displayMedium); Text(lensLabel(zoom), color = Mint) } }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${"%.2f".format(zoom)}×", color = Color.White, style = MaterialTheme.typography.displayMedium)
+                Text(lensLabel(zoom), color = Mint)
+            }
+        }
         Slider(value = zoom, onValueChange = onZoom, valueRange = .5f..18f)
         listOf("Ultra-wide" to "0.5× – 1.2×", "Main camera" to "1× – 3×", "Periscope" to "3× – 9×", "Digital" to "9× – 18×").forEach { (name, range) ->
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) { Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(name, color = Color.White); Text(range, color = Mint) } }
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(name, color = Color.White); Text(range, color = Mint) }
+            }
         }
         Text("Lens boundaries are target ranges pending device calibration.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
     }
