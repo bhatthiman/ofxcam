@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.content.ContentUris
 import android.util.Size
+import java.io.File
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.ComponentActivity
@@ -80,6 +81,13 @@ class MainActivity : ComponentActivity() {
                     withContext(Dispatchers.Main) { cameraStatus = result }
                 }
             }
+            onVideoSaved = { file ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val result = saveVideo(file)
+                    file.delete()
+                    withContext(Dispatchers.Main) { cameraStatus = result }
+                }
+            }
         }
         permissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         setContent {
@@ -111,6 +119,30 @@ class MainActivity : ComponentActivity() {
         } catch (error: Exception) {
             contentResolver.delete(uri, null, null)
             "Photo save failed: ${error.message}"
+        }
+    }
+
+    private fun saveVideo(file: File): String {
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, "ofxcam_video_${System.currentTimeMillis()}.mp4")
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/ofxcam")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return "Video save failed"
+        return try {
+            file.inputStream().use { input ->
+                contentResolver.openOutputStream(uri)?.use { output -> input.copyTo(output) }
+                    ?: error("Unable to open video destination")
+            }
+            values.clear()
+            values.put(MediaStore.Video.Media.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+            "Video saved to Movies/ofxcam"
+        } catch (error: Exception) {
+            contentResolver.delete(uri, null, null)
+            "Video save failed: ${error.message}"
         }
     }
 
@@ -215,6 +247,7 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
     onMode: (String) -> Unit,
     onRequestPermission: () -> Unit
 ) {
+    var recording by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             AssistChip(onClick = {}, label = { Text("CAMERA2") })
@@ -242,13 +275,26 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
                     SegmentedButton(selected = mode == value, onClick = { onMode(value) }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(value) }
                 }
             }
-            IconButton(onClick = { if (hasPermission && mode == "PHOTO") controller.capturePhoto() }) {
-                Box(Modifier.size(62.dp).border(3.dp, Color.White, CircleShape).padding(6.dp).background(Color.White, CircleShape))
+            IconButton(onClick = {
+                if (hasPermission) {
+                    if (mode == "PHOTO") controller.capturePhoto()
+                    else if (recording) {
+                        controller.stopVideoRecording()
+                        recording = false
+                    } else {
+                        recording = controller.startVideoRecording()
+                    }
+                }
+            }) {
+                Box(
+                    Modifier.size(62.dp).border(3.dp, Color.White, CircleShape).padding(6.dp)
+                        .background(if (mode == "VIDEO") Color.Red else Color.White, CircleShape)
+                )
             }
             IconButton(onClick = {}) { Icon(Icons.Default.Tune, "Controls", tint = Color.White) }
         }
         Text(status, color = Mint, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-        if (mode == "VIDEO") Text("Video recording is not connected yet.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (mode == "VIDEO") Text(if (recording) "● REC  ·  Tap the red button to stop" else "Video · tap the shutter to record", color = if (recording) Color.Red else Color.Gray, style = MaterialTheme.typography.bodySmall)
     }
 }
 
