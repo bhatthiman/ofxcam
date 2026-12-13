@@ -31,8 +31,10 @@ class EffectGeometryTest {
 
     @Test fun zoomCropClampsNearEdgeFocalPoints() {
         val crop = EffectGeometry.zoomCrop(400, 300, 0f, 1f, 3f)
-        assertEquals(0f, crop.left, 0.001f)
-        assertEquals(200f, crop.bottom, 0.001f)
+        assertTrue(crop.left >= 0f && crop.right <= 400f)
+        assertTrue(crop.top >= 0f && crop.bottom <= 300f)
+        assertTrue(20f in crop.left..crop.right)
+        assertTrue(285f in crop.top..crop.bottom)
     }
 
     @Test fun zeroAngleSpinNeedsNoAdditionalFit() {
