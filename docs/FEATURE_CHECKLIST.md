@@ -10,7 +10,7 @@ A visible UI control does not count as implementation.
 - [ ] Backup existing GUI branch
 - [x] Live rear-camera preview connected to Capture tab (implemented; device test pending)
 - [x] Still capture connected and original saved (implemented; device test pending)
-- [x] Camera2 video recording with MP4 save and optional microphone audio (implemented; device test pending)
+- [x] Camera2 video recording with MP4 save, optional microphone audio, configurable smooth zoom-in and auto-stop (implemented; device test pending)
 - [x] Lifecycle, permissions and Camera2 status/error handling (implemented; device test pending)
 - [ ] Device-tested camera baseline APK
 
@@ -93,7 +93,7 @@ A visible UI control does not count as implementation.
 
 ## Remaining gaps
 
-- Video recording uses Camera2 + MediaRecorder, saves MP4 to Movies/ofxcam and includes microphone audio when permission is granted; physical-device testing remains pending.
+- Video recording uses Camera2 + MediaRecorder, saves MP4 to Movies/ofxcam and includes microphone audio when permission is granted. Optional smooth zoom-in uses eased camera zoom updates and auto-stops at the selected target; physical-device testing remains pending.
 - Zoom range and physical camera metadata are read from Camera2, but lens handover, focal-length calibration and 0.5×–18× device acceptance are not implemented.
 - HTML-vs-Android pixel comparisons and physical-device performance/memory tests remain pending.
 - Full-resolution Studio import is capped at 4096 px on the longest side to bound memory use.
