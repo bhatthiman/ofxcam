@@ -118,7 +118,9 @@ class Camera2Controller(private val context: Context) {
         previewSurface = surface
         opening = true
         try {
-            holder.setFixedSize(info.previewSize.width, info.previewSize.height)
+            // Use the SurfaceView's measured buffer dimensions. Forcing a
+            // landscape fixed buffer into a portrait view left unused black
+            // regions on some devices.
             startThread()
             imageReader = ImageReader.newInstance(info.jpegSize.width, info.jpegSize.height, ImageFormat.JPEG, 2).apply {
             setOnImageAvailableListener({ reader ->
