@@ -371,7 +371,13 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
             IconButton(onClick = {}) { Icon(Icons.Default.Tune, "Controls", tint = Color.White) }
         }
         Text(status, color = Mint, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-        if (mode == "VIDEO") Text(if (recording) "● REC  ·  Tap the red button to stop" else "Video · tap the shutter to record", color = if (recording) Color.Red else Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (mode == "VIDEO") {
+            Text(if (recording) "● REC  ·  Tap the red button to stop" else "Video · tap the shutter to record", color = if (recording) Color.Red else Color.Gray, style = MaterialTheme.typography.bodySmall)
+            if (!audioPermissionGranted) {
+                Text("Video will be silent without microphone access.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onRequestPermission) { Text("Enable microphone") }
+            }
+        }
     }
 }
 
