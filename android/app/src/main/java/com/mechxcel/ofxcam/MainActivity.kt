@@ -194,10 +194,10 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("ofxcam", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
-                    IconButton(onClick = { tab = Tab.Gallery }) { Icon(Icons.Default.Settings, "Settings", tint = Color.White) }
+                    Spacer(Modifier.size(48.dp))
                 }
                 when(tab) {
-                    Tab.Capture -> CaptureScreen(controller, hasPermission, audioPermissionGranted, status, zoom, { value -> zoom = controller.setZoom(value) }, mode, { mode = it }, onRequestPermission)
+                    Tab.Capture -> CaptureScreen(controller, hasPermission, audioPermissionGranted, status, zoom, { value -> zoom = controller.setZoom(value) }, mode, { mode = it }, onRequestPermission, onOpenGallery = { tab = Tab.Gallery })
                     Tab.Zoom -> ZoomScreen(zoom, { value -> zoom = controller.setZoom(value) })
                     Tab.Effects -> EffectScreen(false, effect, { effect = it; intensity = if (it == "Spin") .1143f else .243f }, simple, { simple = it }, intensity, { intensity = it }, centreX, { centreX = it }, centreY, { centreY = it })
                     Tab.Studio -> EffectScreen(true, effect, { effect = it; intensity = if (it == "Spin") .1143f else .243f }, simple, { simple = it }, intensity, { intensity = it }, centreX, { centreX = it }, centreY, { centreY = it })
@@ -311,7 +311,8 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
     onZoom: (Float) -> Unit,
     mode: String,
     onMode: (String) -> Unit,
-    onRequestPermission: () -> Unit
+    onRequestPermission: () -> Unit,
+    onOpenGallery: () -> Unit
 ) {
     var recording by remember { mutableStateOf(false) }
     LaunchedEffect(status) {
@@ -320,10 +321,9 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
         if (status == "Video saved") recording = false
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            AssistChip(onClick = {}, label = { Text("CAMERA2") })
-            AssistChip(onClick = {}, label = { Text("REAR") })
-            AssistChip(onClick = {}, label = { Text("PHOTO") })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("REAR CAMERA", color = Color.Gray, style = MaterialTheme.typography.labelLarge)
+            Text(if (mode == "PHOTO") "PHOTO" else "VIDEO", color = Mint, style = MaterialTheme.typography.labelLarge)
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF263640), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
             if (hasPermission) {
@@ -340,7 +340,7 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {}) { Icon(Icons.Default.Photo, "Gallery", tint = Color.White) }
+            IconButton(onClick = onOpenGallery) { Icon(Icons.Default.PhotoLibrary, "Open gallery", tint = Color.White) }
             SingleChoiceSegmentedButtonRow {
                 listOf("PHOTO", "VIDEO").forEachIndexed { i, value ->
                     SegmentedButton(selected = mode == value, onClick = {
@@ -368,7 +368,7 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                         .background(if (mode == "VIDEO") Color.Red else Color.White, CircleShape)
                 )
             }
-            IconButton(onClick = {}) { Icon(Icons.Default.Tune, "Controls", tint = Color.White) }
+            Spacer(Modifier.size(48.dp))
         }
         Text(status, color = Mint, style = MaterialTheme.typography.bodySmall, maxLines = 2)
         if (mode == "VIDEO") {
