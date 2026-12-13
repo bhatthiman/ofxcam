@@ -1,0 +1,3 @@
+[submodule "opencamera"]
+	path = opencamera
+	url = https://github.com/UDeedIt/Open-Camera.git
