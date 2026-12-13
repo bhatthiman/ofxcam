@@ -1,9 +1,9 @@
 package com.mechxcel.ofxcam.camera
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.graphics.ImageFormat
-import android.graphics.SurfaceTexture
 import android.hardware.camera2.*
 import android.media.ImageReader
 import android.os.Handler
@@ -24,6 +24,7 @@ data class DeviceInfo(
     val logicalCameraId: String,
     val zoomMin: Float,
     val zoomMax: Float,
+    val previewSize: Size,
     val jpegSize: Size,
     val physicalLenses: List<PhysicalLensInfo>,
     val burstSupported: Boolean,
@@ -31,8 +32,8 @@ data class DeviceInfo(
 )
 
 /**
- * Initial Camera2 preview/still-capture controller. Uses the logical rear camera and
- * asks the HAL for a zoom ratio. It does not yet calibrate 0.5/1/3x physical transitions.
+ * Camera2 preview and still capture using the logical rear camera.
+ * Zoom is delegated to the camera HAL; physical lens transitions are not yet calibrated.
  */
 class Camera2Controller(private val context: Context) {
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -46,162 +47,251 @@ class Camera2Controller(private val context: Context) {
     private var deviceInfo: DeviceInfo? = null
     private var opening = false
     private var zoom = 1f
+
     var onStatus: ((String) -> Unit)? = null
     var onPhotoSaved: ((ByteArray) -> Unit)? = null
 
     fun inspectBackCamera(): DeviceInfo {
-        val id = manager.cameraIdList.firstOrNull { manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK }
-            ?: error("No rear camera found")
-        val c = manager.getCameraCharacteristics(id)
-        val range = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
-        val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-            ?: error("No stream configuration map")
-        val jpeg = map.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width.toLong() * it.height }
-            ?: error("No JPEG output size")
-        val physicalIds = c.physicalCameraIds
-        val lenses = physicalIds.mapNotNull { physicalId ->
+        val id = manager.cameraIdList.firstOrNull {
+            manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) ==
+                CameraCharacteristics.LENS_FACING_BACK
+        } ?: error("No rear camera found")
+        val characteristics = manager.getCameraCharacteristics(id)
+        val range = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+        val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?: error("Camera $id has no stream configuration map")
+        val jpeg = map.getOutputSizes(ImageFormat.JPEG)
+            ?.maxByOrNull { it.width.toLong() * it.height }
+            ?: error("Camera $id has no JPEG output size")
+        val previewSizes = map.getOutputSizes(SurfaceHolder::class.java)?.toList().orEmpty()
+        val preview = previewSizes
+            .filter { it.width <= 1920 && it.height <= 1440 }
+            .maxByOrNull { it.width.toLong() * it.height }
+            ?: previewSizes.maxByOrNull { it.width.toLong() * it.height }
+            ?: error("Camera $id has no SurfaceView preview size")
+
+        val lenses = characteristics.physicalCameraIds.mapNotNull { physicalId ->
             runCatching {
-                val pc = manager.getCameraCharacteristics(physicalId)
+                val physical = manager.getCameraCharacteristics(physicalId)
                 PhysicalLensInfo(
                     physicalId,
-                    pc.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.toList().orEmpty(),
-                    pc.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.width ?: 0f,
-                    pc.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.height ?: 0f
+                    physical.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.toList().orEmpty(),
+                    physical.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.width ?: 0f,
+                    physical.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.height ?: 0f
                 )
             }.getOrNull()
         }
-        val caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.toList().orEmpty()
+        val capabilities = characteristics
+            .get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.toList().orEmpty()
         return DeviceInfo(
-            id, range?.lower ?: 1f, range?.upper ?: 10f, jpeg, lenses,
-            caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BURST_CAPTURE),
-            caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
+            logicalCameraId = id,
+            zoomMin = range?.lower ?: 1f,
+            zoomMax = range?.upper ?: 10f,
+            previewSize = preview,
+            jpegSize = jpeg,
+            physicalLenses = lenses,
+            burstSupported = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BURST_CAPTURE),
+            rawSupported = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
         ).also { deviceInfo = it }
     }
 
     @SuppressLint("MissingPermission")
     fun start(holder: SurfaceHolder) {
         val surface = holder.surface
-        if (!surface.isValid) return
-        // Compose may call AndroidView.update repeatedly; don't reopen an active camera.
+        if (!surface.isValid) {
+            onStatus?.invoke("Waiting for preview surface")
+            return
+        }
         if (previewSurface === surface && (opening || device != null)) return
+
         stop()
-        startThread()
         val info = runCatching { deviceInfo ?: inspectBackCamera() }.getOrElse {
             onStatus?.invoke("Camera inspection failed: ${it.message}")
             return
         }
+        val minZoom = max(0.5f, info.zoomMin)
+        val maxZoom = info.zoomMax.coerceAtMost(18f)
+        zoom = zoom.coerceIn(minZoom.coerceAtMost(maxZoom), maxZoom)
+
+        try {
+            holder.setFixedSize(info.previewSize.width, info.previewSize.height)
+        } catch (error: Exception) {
+            onStatus?.invoke("Preview surface setup failed: ${error.message}")
+            return
+        }
+
+        startThread()
         previewSurface = surface
         opening = true
-        val size = info.jpegSize
-        imageReader = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 3).apply {
+        imageReader = ImageReader.newInstance(info.jpegSize.width, info.jpegSize.height, ImageFormat.JPEG, 2).apply {
             setOnImageAvailableListener({ reader ->
-                val image = reader.acquireNextImage() ?: return@setOnImageAvailableListener
-                val buffer = image.planes[0].buffer
-                val bytes = ByteArray(buffer.remaining())
-                buffer.get(bytes)
-                image.close()
+                val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
+                val bytes = try {
+                    val buffer = image.planes[0].buffer
+                    ByteArray(buffer.remaining()).also(buffer::get)
+                } finally {
+                    image.close()
+                }
                 onPhotoSaved?.invoke(bytes)
             }, handler)
         }
+
+        onStatus?.invoke(
+            "Opening camera ${info.logicalCameraId} · preview ${info.previewSize.width}×${info.previewSize.height}"
+        )
         try {
             manager.openCamera(info.logicalCameraId, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
                     opening = false
                     device = camera
+                    onStatus?.invoke(
+                        "Camera opened · zoom ${"%.1f".format(info.zoomMin)}–${"%.1f".format(info.zoomMax)}× · ${info.physicalLenses.size} physical lenses"
+                    )
                     createPreviewSession()
-                    onStatus?.invoke("Camera ready · ${info.jpegSize.width}×${info.jpegSize.height}")
                 }
+
                 override fun onDisconnected(camera: CameraDevice) {
                     opening = false
-                    camera.close(); device = null
-                    onStatus?.invoke("Camera disconnected")
+                    camera.close()
+                    if (device === camera) device = null
+                    onStatus?.invoke("Camera disconnected by the system")
                 }
+
                 override fun onError(camera: CameraDevice, error: Int) {
                     opening = false
-                    camera.close(); device = null
-                    onStatus?.invoke("Camera error ($error)")
+                    camera.close()
+                    if (device === camera) device = null
+                    onStatus?.invoke("Camera2 open error $error · camera ${info.logicalCameraId}")
                 }
             }, handler)
-        } catch (e: SecurityException) {
+        } catch (error: Exception) {
             opening = false
-            onStatus?.invoke("Camera permission required")
+            onStatus?.invoke("Camera open failed: ${error.message}")
+            stop()
         }
     }
 
     private fun createPreviewSession() {
-        val cam = device ?: return
+        val camera = device ?: return
         val preview = previewSurface ?: return
         val readerSurface = imageReader?.surface ?: return
         try {
-            previewRequest = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+            previewRequest = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(preview)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                 applyZoom(this, zoom)
             }
-            cam.createCaptureSession(listOf(preview, readerSurface), object : CameraCaptureSession.StateCallback() {
+            camera.createCaptureSession(listOf(preview, readerSurface), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(configured: CameraCaptureSession) {
                     session = configured
-                    runCatching { configured.setRepeatingRequest(previewRequest!!.build(), null, handler) }
-                    onStatus?.invoke("Live preview")
+                    val request = previewRequest?.build() ?: return
+                    try {
+                        configured.setRepeatingRequest(request, null, handler)
+                        onStatus?.invoke("Live preview · ${deviceInfo?.previewSize?.width}×${deviceInfo?.previewSize?.height}")
+                    } catch (error: Exception) {
+                        onStatus?.invoke("Preview request failed: ${error.message}")
+                    }
                 }
+
                 override fun onConfigureFailed(failed: CameraCaptureSession) {
-                    onStatus?.invoke("Preview configuration failed")
+                    onStatus?.invoke("Camera session configuration failed; check supported stream combination")
                 }
             }, handler)
-        } catch (e: Exception) {
-            onStatus?.invoke("Preview error: ${e.message}")
+        } catch (error: Exception) {
+            onStatus?.invoke("Preview session failed: ${error.message}")
         }
     }
 
-    fun setZoom(requested: Float) {
-        val info = deviceInfo ?: return
-        val z = requested.coerceIn(max(.5f, info.zoomMin), info.zoomMax.coerceAtMost(18f))
-        zoom = z
-        val builder = previewRequest ?: return
-        applyZoom(builder, z)
+    fun setZoom(requested: Float): Float {
+        val info = deviceInfo
+        if (info == null) {
+            zoom = requested.coerceIn(0.5f, 18f)
+            return zoom
+        }
+        val maxZoom = info.zoomMax.coerceAtMost(18f)
+        val minZoom = max(0.5f, info.zoomMin).coerceAtMost(maxZoom)
+        zoom = requested.coerceIn(minZoom, maxZoom)
+        val builder = previewRequest ?: return zoom
+        applyZoom(builder, zoom)
         runCatching { session?.setRepeatingRequest(builder.build(), null, handler) }
+            .onFailure { onStatus?.invoke("Zoom update failed: ${it.message}") }
+        return zoom
     }
 
     private fun applyZoom(builder: CaptureRequest.Builder, value: Float) {
+        val info = deviceInfo ?: return
         if (android.os.Build.VERSION.SDK_INT >= 30) {
-            val info = deviceInfo ?: return
             builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, value.coerceIn(info.zoomMin, info.zoomMax))
         } else {
-            val c = manager.getCameraCharacteristics(deviceInfo?.logicalCameraId ?: return)
-            val rect = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return
-            val cropW = (rect.width() / value).toInt().coerceAtLeast(1)
-            val cropH = (rect.height() / value).toInt().coerceAtLeast(1)
-            val left = rect.centerX() - cropW / 2
-            val top = rect.centerY() - cropH / 2
-            builder.set(CaptureRequest.SCALER_CROP_REGION, android.graphics.Rect(left, top, left + cropW, top + cropH))
+            val characteristics = manager.getCameraCharacteristics(info.logicalCameraId)
+            val active = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return
+            val cropWidth = (active.width() / value).toInt().coerceAtLeast(1)
+            val cropHeight = (active.height() / value).toInt().coerceAtLeast(1)
+            val left = active.centerX() - cropWidth / 2
+            val top = active.centerY() - cropHeight / 2
+            builder.set(
+                CaptureRequest.SCALER_CROP_REGION,
+                android.graphics.Rect(left, top, left + cropWidth, top + cropHeight)
+            )
         }
     }
 
     fun capturePhoto() {
-        val cam = device ?: return
+        val camera = device ?: return
         val activeSession = session ?: return
         val reader = imageReader ?: return
         try {
-            val request = cam.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+            val orientation = jpegOrientation()
+            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(reader.surface)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                 applyZoom(this, zoom)
-                set(CaptureRequest.JPEG_ORIENTATION, 90)
+                set(CaptureRequest.JPEG_ORIENTATION, orientation)
             }
             activeSession.capture(request.build(), object : CameraCaptureSession.CaptureCallback() {
-                override fun onCaptureCompleted(s: CameraCaptureSession, r: CaptureRequest, result: TotalCaptureResult) {
+                override fun onCaptureCompleted(
+                    session: CameraCaptureSession,
+                    request: CaptureRequest,
+                    result: TotalCaptureResult
+                ) {
                     onStatus?.invoke("Photo captured")
                 }
+
+                override fun onCaptureFailed(
+                    session: CameraCaptureSession,
+                    request: CaptureRequest,
+                    failure: CaptureFailure
+                ) {
+                    onStatus?.invoke("Photo capture failed · reason ${failure.reason}")
+                }
             }, handler)
-        } catch (e: Exception) {
-            onStatus?.invoke("Capture failed: ${e.message}")
+        } catch (error: Exception) {
+            onStatus?.invoke("Capture failed: ${error.message}")
         }
     }
 
+    private fun jpegOrientation(): Int {
+        val cameraId = deviceInfo?.logicalCameraId ?: return 0
+        val sensor = manager.getCameraCharacteristics(cameraId)
+            .get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
+        val rotation = (context as? Activity)?.display?.rotation ?: Surface.ROTATION_0
+        val degrees = when (rotation) {
+            Surface.ROTATION_90 -> 90
+            Surface.ROTATION_180 -> 180
+            Surface.ROTATION_270 -> 270
+            else -> 0
+        }
+        return (sensor + degrees) % 360
+    }
+
     private fun startThread() {
-        thread = HandlerThread("ofxcam-camera").also { it.start(); handler = Handler(it.looper) }
+        if (thread != null) return
+        thread = HandlerThread("ofxcam-camera").also {
+            it.start()
+            handler = Handler(it.looper)
+        }
     }
 
     fun stop() {
@@ -216,7 +306,7 @@ class Camera2Controller(private val context: Context) {
         previewSurface = null
         opening = false
         thread?.quitSafely()
-        runCatching { thread?.join() }
+        runCatching { thread?.join(500) }
         thread = null
         handler = null
     }
