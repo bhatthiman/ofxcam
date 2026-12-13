@@ -63,8 +63,8 @@ object CreativeEffects {
         val py = centre.y.coerceIn(0.15f, 0.85f)
         val cx = px * source.width
         val cy = py * source.height
-        val fitScale = EffectGeometry.spinFitScale(source.width, source.height, px, py, angle * direction)
         val direction = if (clockwise) 1f else -1f
+        val fitScale = EffectGeometry.spinFitScale(source.width, source.height, px, py, angle * direction)
         val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
 
