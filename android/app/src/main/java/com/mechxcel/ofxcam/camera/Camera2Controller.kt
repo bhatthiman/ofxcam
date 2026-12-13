@@ -351,9 +351,11 @@ class Camera2Controller(private val context: Context) {
                             set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                             applyZoom(this, zoom)
                         }
+                        recordRequest = request
                         configured.setRepeatingRequest(request.build(), null, handler)
                         recorder.start()
-                        onStatus?.invoke("Recording video…")
+                        if (autoZoomTarget != null) startSmoothZoom(autoZoomTarget, autoZoomDurationMs)
+                        onStatus?.invoke(if (autoZoomTarget != null) "Recording · smooth zoom-in" else "Recording video…")
                     } catch (error: Exception) {
                         onStatus?.invoke("Video recording could not start: ${error.message}")
                         runCatching { recorder.reset() }
@@ -386,7 +388,43 @@ class Camera2Controller(private val context: Context) {
         return true
     }
 
+    private fun startSmoothZoom(target: Float, durationMs: Long) {
+        val cameraHandler = handler ?: return
+        val startZoom = zoom
+        val maxZoom = (deviceInfo?.zoomMax ?: 18f).coerceAtMost(18f)
+        val endZoom = target.coerceIn(startZoom, maxZoom)
+        if (endZoom <= startZoom + 0.01f || durationMs <= 0L) {
+            onStatus?.invoke("Invalid automatic zoom target")
+            stopVideoRecording()
+            return
+        }
+        val startTime = android.os.SystemClock.elapsedRealtime()
+        val task = object : Runnable {
+            override fun run() {
+                if (mediaRecorder == null) return
+                val fraction = ((android.os.SystemClock.elapsedRealtime() - startTime).toFloat() / durationMs).coerceIn(0f, 1f)
+                val eased = fraction * fraction * (3f - 2f * fraction)
+                zoom = startZoom + (endZoom - startZoom) * eased
+                val request = recordRequest ?: return
+                applyZoom(request, zoom)
+                runCatching { session?.setRepeatingRequest(request.build(), null, cameraHandler) }
+                    .onFailure { onStatus?.invoke("Smooth zoom failed: ${it.message}") }
+                if (fraction < 1f) cameraHandler.postDelayed(this, 33L)
+                else {
+                    zoom = endZoom
+                    zoomRamp = null
+                    stopVideoRecording()
+                }
+            }
+        }
+        zoomRamp = task
+        cameraHandler.post(task)
+    }
+
     fun stopVideoRecording() {
+        zoomRamp?.let { handler?.removeCallbacks(it) }
+        zoomRamp = null
+        recordRequest = null
         val recorder = mediaRecorder ?: return
         val output = recordingFile
         runCatching { session?.stopRepeating() }
