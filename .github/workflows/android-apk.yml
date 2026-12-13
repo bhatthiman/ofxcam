@@ -54,8 +54,10 @@ jobs:
       - name: Verify APK package and output
         run: |
           test -s android/app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id android/app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest min-sdk android/app/build/outputs/apk/debug/app-debug.apk
+          APKANALYZER="$(find "$ANDROID_HOME/build-tools" -type f -name apkanalyzer | sort -V | tail -n 1)"
+          test -n "$APKANALYZER"
+          "$APKANALYZER" manifest application-id android/app/build/outputs/apk/debug/app-debug.apk
+          "$APKANALYZER" manifest min-sdk android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
