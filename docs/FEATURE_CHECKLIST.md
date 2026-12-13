@@ -64,10 +64,10 @@ A visible UI control does not count as implementation.
 
 - [ ] Multi-image import / sequence capture
 - [ ] Reference-frame selection
-- [ ] Feature detection and matching
-- [ ] Robust transform estimation
-- [ ] Registration confidence and poor-frame detection
-- [ ] Frame exclusion
+- [ ] Feature detection and matching (current baseline uses grayscale normalized cross-correlation)
+- [ ] Rotation/scale/perspective estimation (translation-only baseline implemented)
+- [x] Translation registration confidence scoring (implemented; thresholding/poor-frame rejection pending)
+- [x] Excluded-frame handling in registration result generation (implemented; UI pending)
 - [ ] Centre lock in reference coordinates
 - [ ] Manual correction
 - [ ] Registered Zoom Burst
@@ -98,6 +98,6 @@ A visible UI control does not count as implementation.
 - HTML-vs-Android pixel comparisons and physical-device performance/memory tests remain pending.
 - Full-resolution Studio import is capped at 4096 px on the longest side to bound memory use.
 - Effects tab is not yet connected to timed multi-frame camera capture.
-- MultiFramePipeline still uses PendingFrameRegistrar; no feature detection or frame alignment is implemented.
+- TranslationFrameRegistrar now provides deterministic grayscale normalized-cross-correlation alignment for translation only. Rotation, scale, perspective, parallax handling, automatic poor-frame rejection and end-to-end sequence rendering remain pending.
 - Gallery currently browses ofxcam-owned images; arbitrary device-library browsing and share/export actions remain pending.
 - Emulator CI is best-effort because hosted runner emulator boot can time out; build/lint/unit tests and APK upload run independently.
