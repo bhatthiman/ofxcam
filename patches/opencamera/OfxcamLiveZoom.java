@@ -67,7 +67,7 @@ final class OfxcamLiveZoom {
         root.addView(info);
 
         AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("ofxcam · Live Zoom In / Out")
+                .setTitle("ofx")
                 .setView(root)
                 .setNegativeButton("Close", (d, w) -> d.dismiss())
                 .setNeutralButton(running ? "Stop" : "Start", null)
@@ -115,7 +115,8 @@ final class OfxcamLiveZoom {
     }
     private static Spinner spinner(Activity a, String[] values) {
         Spinner s = new Spinner(a);
-        s.setAdapter(new ArrayAdapter<>(a, android.R.layout.simple_spinner_dropdown_item, values));
+        s.setAdapter(new ArrayAdapter<>(a, android.R.layout.simple_spinner_item, values));
+        s.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         s.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 48)));
         return s;
     }
