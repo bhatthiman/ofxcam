@@ -18,6 +18,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -328,11 +333,11 @@ private fun lensLabel(z: Float) = when { z < 1f -> "ULTRA-WIDE"; z < 3f -> "MAIN
             }
             val preview = processedBitmap ?: sourceBitmap
             if (preview != null) {
-                Image(
-                    bitmap = preview.asImageBitmap(),
-                    contentDescription = "Studio image preview",
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
-                    contentScale = ContentScale.Fit
+                EffectCentrePreview(
+                    bitmap = preview,
+                    centreX = centreX,
+                    centreY = centreY,
+                    onCentreChange = { x, y -> onCentreX(x); onCentreY(y) }
                 )
             }
             Text(message, color = Mint, style = MaterialTheme.typography.bodySmall)
@@ -363,10 +368,11 @@ private fun lensLabel(z: Float) = when { z < 1f -> "ULTRA-WIDE"; z < 3f -> "MAIN
             FilterChip(selected = simple, onClick = { onSimple(true) }, label = { Text("Simple") })
             FilterChip(selected = !simple, onClick = { onSimple(false) }, label = { Text("Advanced") })
         }
+        if (studio && sourceBitmap != null) {
+            Text("Tap or drag the target on the image to set effect centre.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        }
         Text("Effect centre · X ${"%.2f".format(centreX)} · Y ${"%.2f".format(centreY)}", color = Color.White)
-        Slider(value = centreX, onValueChange = onCentreX)
-        Slider(value = centreY, onValueChange = onCentreY)
-        Text(if (selected == "Spin") "Rotation angle" else "Zoom strength", color = Color.White)
+        Text(if (selected == "Spin") "Rotation angle" else "Effect strength", color = Color.White)
         Slider(value = intensity, onValueChange = onIntensity)
         if (selected == "Spin") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -451,6 +457,45 @@ private fun lensLabel(z: Float) = when { z < 1f -> "ULTRA-WIDE"; z < 3f -> "MAIN
             if (selected !in listOf("Zoom Burst", "Spiral Zoom Burst", "Spin")) {
                 Text("This effect is listed in the roadmap but is not implemented yet.", color = Color.Gray)
             }
+        }
+    }
+}
+
+@Composable
+private fun EffectCentrePreview(
+    bitmap: Bitmap,
+    centreX: Float,
+    centreY: Float,
+    onCentreChange: (Float, Float) -> Unit
+) {
+    Box(
+        Modifier.fillMaxWidth()
+            .aspectRatio(bitmap.width.toFloat() / bitmap.height.toFloat())
+            .clip(RoundedCornerShape(12.dp))
+            .pointerInput(bitmap.width, bitmap.height) {
+                detectTapGestures { point ->
+                    onCentreChange((point.x / size.width).coerceIn(0f, 1f), (point.y / size.height).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(bitmap.width, bitmap.height) {
+                detectDragGestures { change, _ ->
+                    change.consume()
+                    onCentreChange((change.position.x / size.width).coerceIn(0f, 1f), (change.position.y / size.height).coerceIn(0f, 1f))
+                }
+            }
+    ) {
+        Image(bitmap.asImageBitmap(), "Effect preview; tap or drag to position the centre", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        Canvas(Modifier.fillMaxSize()) {
+            val cx = size.width * centreX.coerceIn(0f, 1f)
+            val cy = size.height * centreY.coerceIn(0f, 1f)
+            val radius = 18.dp.toPx()
+            val stroke = 2.dp.toPx()
+            val point = androidx.compose.ui.geometry.Offset(cx, cy)
+            drawCircle(Color.Black.copy(alpha = 0.55f), radius + 3.dp.toPx(), point, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke + 2.dp.toPx()))
+            drawCircle(Mint, radius, point, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            drawLine(Mint, androidx.compose.ui.geometry.Offset(cx - radius * 1.6f, cy), androidx.compose.ui.geometry.Offset(cx + radius * 1.6f, cy), stroke)
+            drawLine(Mint, androidx.compose.ui.geometry.Offset(cx, cy - radius * 1.6f), androidx.compose.ui.geometry.Offset(cx, cy + radius * 1.6f), stroke)
+            drawCircle(Mint, 3.dp.toPx(), point)
         }
     }
 }
