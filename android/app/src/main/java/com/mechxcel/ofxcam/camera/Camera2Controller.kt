@@ -44,6 +44,7 @@ class Camera2Controller(private val context: Context) {
     private var previewSurface: Surface? = null
     private var imageReader: ImageReader? = null
     private var deviceInfo: DeviceInfo? = null
+    private var opening = false
     private var zoom = 1f
     var onStatus: ((String) -> Unit)? = null
     var onPhotoSaved: ((ByteArray) -> Unit)? = null
@@ -79,13 +80,18 @@ class Camera2Controller(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun start(holder: SurfaceHolder) {
+        val surface = holder.surface
+        if (!surface.isValid) return
+        // Compose may call AndroidView.update repeatedly; don't reopen an active camera.
+        if (previewSurface === surface && (opening || device != null)) return
         stop()
         startThread()
         val info = runCatching { deviceInfo ?: inspectBackCamera() }.getOrElse {
             onStatus?.invoke("Camera inspection failed: ${it.message}")
             return
         }
-        previewSurface = holder.surface
+        previewSurface = surface
+        opening = true
         val size = info.jpegSize
         imageReader = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 3).apply {
             setOnImageAvailableListener({ reader ->
@@ -100,20 +106,24 @@ class Camera2Controller(private val context: Context) {
         try {
             manager.openCamera(info.logicalCameraId, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
+                    opening = false
                     device = camera
                     createPreviewSession()
                     onStatus?.invoke("Camera ready · ${info.jpegSize.width}×${info.jpegSize.height}")
                 }
                 override fun onDisconnected(camera: CameraDevice) {
+                    opening = false
                     camera.close(); device = null
                     onStatus?.invoke("Camera disconnected")
                 }
                 override fun onError(camera: CameraDevice, error: Int) {
+                    opening = false
                     camera.close(); device = null
                     onStatus?.invoke("Camera error ($error)")
                 }
             }, handler)
         } catch (e: SecurityException) {
+            opening = false
             onStatus?.invoke("Camera permission required")
         }
     }
@@ -204,6 +214,7 @@ class Camera2Controller(private val context: Context) {
         imageReader = null
         previewRequest = null
         previewSurface = null
+        opening = false
         thread?.quitSafely()
         runCatching { thread?.join() }
         thread = null
