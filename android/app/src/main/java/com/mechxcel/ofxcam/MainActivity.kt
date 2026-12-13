@@ -123,7 +123,7 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
                 }
                 when(tab) {
                     Tab.Capture -> CaptureScreen(controller, hasPermission, status, zoom, { value -> zoom = controller.setZoom(value) }, mode, { mode = it }, onRequestPermission)
-                    Tab.Zoom -> ZoomScreen(zoom, { value -> zoom = value; controller.setZoom(value) })
+                    Tab.Zoom -> ZoomScreen(zoom, { value -> zoom = controller.setZoom(value) })
                     Tab.Effects -> EffectScreen(false, effect, { effect = it }, simple, { simple = it }, intensity, { intensity = it }, centreX, { centreX = it }, centreY, { centreY = it })
                     Tab.Studio -> EffectScreen(true, effect, { effect = it }, simple, { simple = it }, intensity, { intensity = it }, centreX, { centreX = it }, centreY, { centreY = it })
                     Tab.Gallery -> GalleryScreen()
