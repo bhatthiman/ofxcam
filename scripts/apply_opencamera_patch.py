@@ -3,9 +3,18 @@ from pathlib import Path
 
 root = Path("opencamera")
 main = root / "app/src/main/java/net/sourceforge/opencamera/MainActivity.java"
+preview = root / "app/src/main/java/net/sourceforge/opencamera/preview/Preview.java"
 manifest = root / "app/src/main/AndroidManifest.xml"
 menu = root / "app/src/main/res/menu/main.xml"
-studio = root / "app/src/main/java/net/sourceforge/opencamera/OfxcamStudioActivity.java"\nsource_studio = Path("patches/opencamera/OfxcamStudioActivity.java")\nstudio.parent.mkdir(parents=True, exist_ok=True)\nstudio.write_text(source_studio.read_text(encoding="utf-8"), encoding="utf-8")
+
+studio = root / "app/src/main/java/net/sourceforge/opencamera/OfxcamStudioActivity.java"
+source_studio = Path("patches/opencamera/OfxcamStudioActivity.java")
+studio.parent.mkdir(parents=True, exist_ok=True)
+studio.write_text(source_studio.read_text(encoding="utf-8"), encoding="utf-8")
+
+live_zoom = root / "app/src/main/java/net/sourceforge/opencamera/OfxcamLiveZoom.java"
+source_live_zoom = Path("patches/opencamera/OfxcamLiveZoom.java")
+live_zoom.write_text(source_live_zoom.read_text(encoding="utf-8"), encoding="utf-8")
 
 src = main.read_text(encoding="utf-8")
 if "launchOfxcamStudio" not in src:
@@ -17,8 +26,51 @@ if "launchOfxcamStudio" not in src:
 
 """
     if marker not in src:
-        raise SystemExit("Could not locate MainActivity menu hook; refusing a blind patch")
-    main.write_text(src.replace(marker, method + marker, 1), encoding="utf-8")
+        raise SystemExit("Could not locate MainActivity menu hook")
+    src = src.replace(marker, method + marker, 1)
+if "launchOfxcamLiveZoom" not in src:
+    marker = "    @Override\n    public boolean onCreateOptionsMenu(Menu menu) {"
+    method = """    /** Open live zoom trajectory controls; animation runs on the camera preview. */
+    public void launchOfxcamLiveZoom(android.view.MenuItem item) {
+        OfxcamLiveZoom.show(this, preview);
+    }
+
+"""
+    if marker not in src:
+        raise SystemExit("Could not locate MainActivity menu hook for Live Zoom")
+    src = src.replace(marker, method + marker, 1)
+main.write_text(src, encoding="utf-8")
+
+ps = preview.read_text(encoding="utf-8")
+if "setOfxcamZoomRatio" not in ps:
+    marker = "    public float getMinZoomRatio() {"
+    method = """    /**
+     * Set an arbitrary supported zoom ratio for ofxcam's frame-synchronised zoom animation.
+     * Camera2 accepts fractional ratios; Camera1 falls back to its nearest supported step.
+     */
+    public boolean setOfxcamZoomRatio(float requestedRatio) {
+        if( camera_controller == null || !has_zoom || zoom_ratios == null || zoom_ratios.size() == 0 )
+            return false;
+        float min = zoom_ratios.get(0) / 100.0f;
+        float max = zoom_ratios.get(max_zoom_factor) / 100.0f;
+        float ratio = Math.max(min, Math.min(max, requestedRatio));
+        int nearest = 0;
+        float error = Float.MAX_VALUE;
+        for( int i = 0; i <= max_zoom_factor; i++ ) {
+            float candidate = zoom_ratios.get(i) / 100.0f;
+            float thisError = Math.abs(candidate - ratio);
+            if( thisError < error ) { error = thisError; nearest = i; }
+        }
+        camera_controller.setZoom(nearest, ratio);
+        applicationInterface.setZoomPref(nearest);
+        clearFocusAreas();
+        return true;
+    }
+
+"""
+    if marker not in ps:
+        raise SystemExit("Could not locate Preview zoom ratio insertion point")
+    preview.write_text(ps.replace(marker, method + marker, 1), encoding="utf-8")
 
 m = manifest.read_text(encoding="utf-8")
 if "OfxcamStudioActivity" not in m:
@@ -29,9 +81,9 @@ if "OfxcamStudioActivity" not in m:
             android:exported="false"
             android:screenOrientation="unspecified" />
 '''
-    if marker not in m:
-        raise SystemExit("Could not locate manifest activity insertion point")
-    manifest.write_text(m.replace(marker, activity + marker, 1), encoding="utf-8")
+    if marker not in m: raise SystemExit("Manifest insertion point missing")
+    m = m.replace(marker, activity + marker, 1)
+manifest.write_text(m, encoding="utf-8")
 
 menu_text = menu.read_text(encoding="utf-8")
 if "action_ofxcam_studio" not in menu_text:
@@ -43,8 +95,16 @@ if "action_ofxcam_studio" not in menu_text:
         app:showAsAction="never"
         android:title="ofxcam Studio" />
 '''
-    menu.write_text(menu_text.replace("</menu>", item + "\n</menu>"), encoding="utf-8")
-
-if not studio.exists():
-    raise SystemExit("Studio source file was not copied into Open Camera source")
-print("Applied ofxcam Studio integration patch.")
+    menu_text = menu_text.replace("</menu>", item + "\n</menu>")
+if "action_ofxcam_live_zoom" not in menu_text:
+    item = '''
+    <item
+        android:id="@+id/action_ofxcam_live_zoom"
+        android:orderInCategory="89"
+        android:onClick="launchOfxcamLiveZoom"
+        app:showAsAction="never"
+        android:title="ofxcam Live Zoom" />
+'''
+    menu_text = menu_text.replace("</menu>", item + "\n</menu>")
+menu.write_text(menu_text, encoding="utf-8")
+print("Applied ofxcam Studio and Live Zoom integration.")
