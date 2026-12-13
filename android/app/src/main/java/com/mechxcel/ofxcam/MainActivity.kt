@@ -42,6 +42,7 @@ import com.mechxcel.ofxcam.effects.CreativeEffects
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private val Ink = Color(0xFF101820)
 private val Panel = Color(0xFF1B2A34)
@@ -137,7 +138,7 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
                     Tab.Capture -> CaptureScreen(controller, hasPermission, status, zoom, { value -> zoom = controller.setZoom(value) }, mode, { mode = it }, onRequestPermission)
                     Tab.Zoom -> ZoomScreen(zoom, { value -> zoom = controller.setZoom(value) })
                     Tab.Effects -> EffectScreen(false, effect, { effect = it; intensity = if (it == "Spin") .1143f else .243f }, simple, { simple = it }, intensity, { intensity = it }, centreX, { centreX = it }, centreY, { centreY = it })
-                    Tab.Studio -> EffectScreen(true, effect, { effect = it }, simple, { simple = it }, intensity, { intensity = it }, centreX, { centreX = it }, centreY, { centreY = it })
+                    Tab.Studio -> EffectScreen(true, effect, { effect = it; intensity = if (it == "Spin") .1143f else .243f }, simple, { simple = it }, intensity, { intensity = it }, centreX, { centreX = it }, centreY, { centreY = it })
                     Tab.Gallery -> GalleryScreen()
                 }
             }
@@ -277,7 +278,12 @@ private fun lensLabel(z: Float) = when { z < 1f -> "ULTRA-WIDE"; z < 3f -> "MAIN
     var sourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var processedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var outward by remember { mutableStateOf(false) }
+    var clockwise by remember { mutableStateOf(true) }
+    var frameCount by remember { mutableIntStateOf(if (selected == "Spin") 24 else 72) }
     var message by remember { mutableStateOf("Import an image to begin.") }
+
+    LaunchedEffect(selected) { frameCount = if (selected == "Spin") 24 else 72; outward = false; clockwise = true }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -350,10 +356,24 @@ private fun lensLabel(z: Float) = when { z < 1f -> "ULTRA-WIDE"; z < 3f -> "MAIN
         Slider(value = centreY, onValueChange = onCentreY)
         Text(if (selected == "Spin") "Rotation angle" else "Zoom strength", color = Color.White)
         Slider(value = intensity, onValueChange = onIntensity)
-
+        if (selected == "Spin") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = clockwise, onClick = { clockwise = true }, label = { Text("Clockwise") })
+                FilterChip(selected = !clockwise, onClick = { clockwise = false }, label = { Text("Anticlockwise") })
+            }
+        } else if (selected == "Zoom Burst" || selected == "Spiral Zoom Burst") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !outward, onClick = { outward = false }, label = { Text("Inward") })
+                FilterChip(selected = outward, onClick = { outward = true }, label = { Text("Outward") })
+            }
+        }
         if (!simple) {
-            Text("Advanced controls", color = Mint, fontWeight = FontWeight.SemiBold)
-            Text("Direction · frame count · blending · output quality", color = Color.LightGray)
+            Text("Frames · $frameCount", color = Color.White)
+            Slider(
+                value = frameCount.toFloat(),
+                onValueChange = { frameCount = it.roundToInt() },
+                valueRange = if (selected == "Spin") 4f..120f else 24f..120f
+            )
             Text("Multi-image registration and centre lock are being developed separately.", color = Color.Gray)
         }
 
@@ -370,13 +390,13 @@ private fun lensLabel(z: Float) = when { z < 1f -> "ULTRA-WIDE"; z < 3f -> "MAIN
                                     val centre = CreativeEffects.Centre(centreX, centreY)
                                     when (selected) {
                                         "Zoom Burst" -> CreativeEffects.zoomBurst(
-                                            input, centre, strength = 1.15f + intensity * 1.85f, iterations = 72
+                                            input, centre, strength = 1.15f + intensity * 1.85f, iterations = frameCount, outward = outward
                                         )
                                         "Spiral Zoom Burst" -> CreativeEffects.spiralZoomBurst(
-                                            input, centre, zoomStrength = 1.15f + intensity * 1.85f, iterations = 72
+                                            input, centre, zoomStrength = 1.15f + intensity * 1.85f, iterations = frameCount, outward = outward
                                         )
                                         "Spin" -> CreativeEffects.spin(
-                                            input, centre, angleDegrees = 5f + intensity * 175f, iterations = 24
+                                            input, centre, angleDegrees = 5f + intensity * 175f, iterations = frameCount, clockwise = clockwise
                                         )
                                         else -> error("Effect is not implemented yet")
                                     }
