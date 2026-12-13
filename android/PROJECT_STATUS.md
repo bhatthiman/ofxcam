@@ -9,7 +9,7 @@
 | Still capture | Camera2 JPEG capture saved to Pictures/ofxcam; device test pending |
 | Camera lifecycle / permissions | Surface lifecycle and permission re-entry handling implemented; device test pending |
 | Camera diagnostics | Camera2 status, open/session/capture errors and basic camera metadata exposed in status |
-| Video recording | Camera2 + MediaRecorder MP4 capture with optional microphone audio and MediaStore save implemented; device test pending |
+| Video recording | Camera2 + MediaRecorder MP4 capture with optional microphone audio, timed eased smooth zoom-in and automatic stop; device test pending |
 | Zoom control | HAL zoom ratio when supported; sensor crop fallback otherwise; physical lens handover not implemented |
 | Camera inventory | Logical rear camera, zoom range, stream sizes and logical multi-camera physical IDs inspected at runtime |
 | 0.5×–18× lens calibration | Not implemented; UI ranges remain targets, not device-calibrated lens boundaries |
