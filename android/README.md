@@ -1,54 +1,50 @@
 # ofxcam — Native Android
 
-Native Kotlin + Camera2 project scaffold. The intended deployment path is GitHub Actions → debug APK artifact.
+Native Kotlin + Jetpack Compose Android prototype. The current installed APK verifies the five-tab GUI only; it is not yet a working camera application.
 
-## Prototype scope
+## Current prototype
 
-- Jetpack Compose five-tab GUI: Capture, Zoom, Effects, Studio, Gallery.
-- Camera2 rear logical-camera preview and high-resolution JPEG capture using the largest reported JPEG stream.
-- Runtime inspection of logical camera zoom range, physical camera IDs, focal lengths, sensor dimensions, RAW and burst capability.
-- Continuous zoom request using Camera2 `CONTROL_ZOOM_RATIO` on Android 11+.
-- Single-image Zoom Burst and Spin bitmap processors based on the original HTML algorithms.
-- Separate multi-frame workflow contract.
-- GitHub Actions workflow for debug APK generation.
+- Five-tab Compose GUI: Capture, Zoom, Effects, Studio and Gallery.
+- Camera2 controller class exists, but it is not connected to the Compose Capture screen.
+- Capture preview is currently a placeholder.
+- Zoom slider changes UI state only; it does not yet send zoom requests to Camera2.
+- Preliminary Kotlin Zoom Burst / Spin processors exist, but are not connected to captured or imported media and are not yet faithful ports of the HTML algorithms.
+- Multi-frame data contract exists; frame registration is not implemented.
+- Studio import/apply and Gallery browsing are placeholders.
+- GitHub Actions workflow builds a debug APK; check each workflow run before assuming a build succeeded.
 
-## Implementation status
+## M1–M5 target
 
-This is an early native foundation, not a feature-complete release.
+The execution plan and acceptance criteria are maintained in:
 
-Pending: video recording/export, 720p video pipeline, sequential multi-frame capture, frame registration, gyro fusion, Spiral Zoom Burst processor, Strobo/Echo processors, portrait segmentation, remaining Studio processors, gallery browser, import/export UI and release signing.
+- [M1–M5 development roadmap](../docs/ROADMAP_M1_M5.md)
+- [Feature checklist](../docs/FEATURE_CHECKLIST.md)
+- [HTML algorithm reference audit](../docs/HTML_REFERENCE_AUDIT.md)
+- [Device test plan](../docs/DEVICE_TEST_PLAN.md)
 
-The Studio screen currently provides the effect-selection and parameter GUI only. Media import, image selection, processing execution and export are not wired yet. Multi-frame registration is a data contract only; it does not align images yet.
+The M5 target is a usable APK with a real camera, calibrated 0.5×–18× zoom, HTML-faithful single-image Zoom Burst and Spin, multi-image registration and centre lock, and integrated Effects / Studio / Gallery workflows.
 
-## Zoom behaviour
+## Zoom specification
 
-The requested ranges are represented in the GUI:
+Requested target ranges:
 
-- 0.5×–1.2×: ultra-wide target range
-- 1×–3×: main-camera target range
-- 3×–9×: periscope target range
-- 9×–18×: digital zoom range
+- 0.5×–1.2×: ultra-wide
+- 1×–3×: main camera
+- 3×–9×: periscope / telephoto
+- 9×–18×: digital zoom
 
-The app sends the requested ratio through Camera2. The HAL may select physical cameras within the logical camera. Runtime zoom range, physical-camera metadata, actual transition behaviour and optical crop headroom must be verified on the target device before treating these as calibrated guarantees.
+These are target ranges, not current guarantees. The actual device camera inventory, optical focal lengths, crop limits and lens handover behaviour must be measured. Do not describe the complete range as optical or lossless zoom.
+
+## Camera foundation and licensing
+
+Open Camera is a candidate camera foundation, not yet integrated. Its upstream GPL-3.0-or-later licence must be reconciled with this repository's current MIT LICENSE before source is copied or linked into the distributed app. Keep the current Compose GUI on a backup branch before any migration.
 
 ## Build APK with GitHub Actions
 
-1. Push the repository to `main`.
-2. Open **Actions → Build ofxcam Android APK**.
-3. Run manually or wait for the push-triggered build.
-4. Download the **ofxcam-debug-apk** artifact from the completed run.
-5. Install `app-debug.apk` and grant camera permission.
+1. Open **Actions → Build ofxcam Android APK**.
+2. Select the workflow and run it, or use the push-triggered run.
+3. Confirm the run completed successfully.
+4. Download the `ofxcam-debug-apk` artifact.
+5. Install `app-debug.apk`.
 
-The workflow builds an unsigned debug APK. A signed release APK/AAB should be added after device testing and release-key handling are agreed.
-
-## Local build
-
-Requires JDK 17 and Android SDK Platform 36 / Build Tools:
-
-```bash
-gradle -p android :app:assembleDebug
-```
-
-## Device-specific notes
-
-The Motorola Signature capability report indicated a rear logical multi-camera with physical IDs 2, 3 and 5, RAW, burst and manual-sensor capabilities, and 4K-class streams. The app re-queries Camera2 metadata at runtime. A device verification pass remains necessary for lens mapping, zoom transitions, orientation and supported output combinations.
+The debug APK is unsigned. Release signing is a later milestone.
