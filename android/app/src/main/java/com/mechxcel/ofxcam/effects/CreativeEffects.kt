@@ -4,14 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * CPU bitmap processors ported from the original Creative Camera HTML single-frame path.
@@ -34,13 +28,17 @@ object CreativeEffects {
         val cy = centre.y.coerceIn(0f, 1f) * input.height
         val count = iterations.coerceIn(2, 120)
         val amount = strength.coerceIn(0f, 1f)
+        val dst = RectF(0f, 0f, input.width.toFloat(), input.height.toFloat())
         for (i in count downTo 0) {
             val t = i.toFloat() / count
             val scale = 1f + amount * t
             val halfW = input.width / scale / 2f
             val halfH = input.height / scale / 2f
-            val src = RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
-            val dst = RectF(0f, 0f, input.width.toFloat(), input.height.toFloat())
+            val left = (cx - halfW).toInt().coerceIn(0, input.width - 1)
+            val top = (cy - halfH).toInt().coerceIn(0, input.height - 1)
+            val right = (cx + halfW).toInt().coerceIn(left + 1, input.width)
+            val bottom = (cy + halfH).toInt().coerceIn(top + 1, input.height)
+            val src = Rect(left, top, right, bottom)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             paint.alpha = (255f / (i + 1f)).toInt().coerceIn(1, 255)
             canvas.drawBitmap(input, src, dst, paint)
@@ -105,18 +103,23 @@ object CreativeEffects {
         val cx = centre.x.coerceIn(0f, 1f) * input.width
         val cy = centre.y.coerceIn(0f, 1f) * input.height
         val count = iterations.coerceIn(2, 120)
+        val dst = RectF(0f, 0f, input.width.toFloat(), input.height.toFloat())
         for (i in count downTo 0) {
             val t = i.toFloat() / count
             val scale = 1f + zoomStrength.coerceIn(0f, 1f) * t
             val halfW = input.width / scale / 2f
             val halfH = input.height / scale / 2f
-            val src = RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+            val left = (cx - halfW).toInt().coerceIn(0, input.width - 1)
+            val top = (cy - halfH).toInt().coerceIn(0, input.height - 1)
+            val right = (cx + halfW).toInt().coerceIn(left + 1, input.width)
+            val bottom = (cy + halfH).toInt().coerceIn(top + 1, input.height)
+            val src = Rect(left, top, right, bottom)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 alpha = (255f / (i + 1f)).toInt().coerceIn(1, 255)
             }
             canvas.save()
             canvas.rotate(rotationDegrees.coerceIn(-180f, 180f) * t, cx, cy)
-            canvas.drawBitmap(input, src, RectF(0f, 0f, input.width.toFloat(), input.height.toFloat()), paint)
+            canvas.drawBitmap(input, src, dst, paint)
             canvas.restore()
         }
         input.recycle()
