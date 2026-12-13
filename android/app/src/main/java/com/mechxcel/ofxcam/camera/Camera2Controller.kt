@@ -294,7 +294,11 @@ class Camera2Controller(private val context: Context) {
 
     val isVideoRecording: Boolean get() = mediaRecorder != null
 
-    fun startVideoRecording(includeAudio: Boolean = false): Boolean {
+    fun startVideoRecording(
+        includeAudio: Boolean = false,
+        autoZoomTarget: Float? = null,
+        autoZoomDurationMs: Long = 5_000L
+    ): Boolean {
         if (mediaRecorder != null) return false
         val camera = device ?: run { onStatus?.invoke("Camera is not ready"); return false }
         val preview = previewSurface ?: run { onStatus?.invoke("Preview surface unavailable"); return false }
