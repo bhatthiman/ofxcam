@@ -16,9 +16,9 @@ Native Kotlin + Camera2 project scaffold. The intended deployment path is GitHub
 
 This is an early native foundation, not a feature-complete release.
 
-Pending: video recording/export, 720p video pipeline, sequential multi-frame capture, frame registration, gyro fusion, Spiral Zoom Burst processor, Strobo/Echo processors, portrait segmentation, remaining Studio effects, gallery browser, import/export UI and release signing.
+Pending: video recording/export, 720p video pipeline, sequential multi-frame capture, frame registration, gyro fusion, Spiral Zoom Burst processor, Strobo/Echo processors, portrait segmentation, remaining Studio processors, gallery browser, import/export UI and release signing.
 
-The Studio screen is currently a GUI scaffold. Media import, preview, effect execution and export are not wired yet. Multi-frame registration is an interface/data model only; it does not align images yet.
+The Studio screen currently provides the effect-selection and parameter GUI only. Media import, image selection, processing execution and export are not wired yet. Multi-frame registration is a data contract only; it does not align images yet.
 
 ## Zoom behaviour
 
@@ -46,7 +46,7 @@ The workflow builds an unsigned debug APK. A signed release APK/AAB should be ad
 Requires JDK 17 and Android SDK Platform 36 / Build Tools:
 
 ```bash
-gradle :app:assembleDebug
+gradle -p android :app:assembleDebug
 ```
 
 ## Device-specific notes
