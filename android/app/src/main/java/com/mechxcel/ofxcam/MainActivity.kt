@@ -251,7 +251,7 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
                 runCatching {
                     val info = controller.inspectBackCamera()
                     view.surfaceTexture?.setDefaultBufferSize(info.previewSize.width, info.previewSize.height)
-                    configurePreviewTransform(view, info.previewSize)
+                    configurePreviewTransform(view, info.previewSize, info.sensorOrientation)
                     Surface(view.surfaceTexture).also {
                         outputSurface.value = it
                         controller.start(it)
