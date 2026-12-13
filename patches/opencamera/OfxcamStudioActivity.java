@@ -99,7 +99,7 @@ public class OfxcamStudioActivity extends Activity {
 
         valueLabel = text("Strength · 1.60×", 13); root.addView(valueLabel);
         SeekBar amount = new SeekBar(this); amount.setMax(100);
-        amount.setProgress(18);
+        amount.setProgress(24);
         amount.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int p, boolean user) {
                 strength = effect.equals("Spin") ? 5f + p * 1.75f : 1.15f + p * 0.0185f;
@@ -180,7 +180,7 @@ public class OfxcamStudioActivity extends Activity {
         int w = src.getWidth(), h = src.getHeight(), n = Math.max(24, Math.min(120, iterations));
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(out);
         Rect dst = new Rect(0, 0, w, h);
-        for (int i=0; i<n; i++) c.drawBitmap(src, crop(w,h,px,py,zoomScale(i,n,strength,i>0 && outward)), dst, paint(Math.max(1, Math.round(255f/(i+1)))));
+        for (int i=0; i<n; i++) c.drawBitmap(src, crop(w,h,px,py,zoomScale(i,n,strength,outward)), dst, paint(Math.max(1, Math.round(255f/(i+1)))));
         Paint highlight = new Paint(Paint.ANTI_ALIAS_FLAG); highlight.setAlpha(31); highlight.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SCREEN));
         c.drawBitmap(src, 0, 0, highlight);
         return out;
@@ -259,6 +259,6 @@ public class OfxcamStudioActivity extends Activity {
                 if(listener!=null)listener.changed(px,py); invalidate(); return true;
             } return true;
         }
-        private static int dp(Activity a,float v){return (int)(v*a.getResources().getDisplayMetrics().density+.5f);}
+        private static int dp(android.content.Context a,float v){return (int)(v*a.getResources().getDisplayMetrics().density+.5f);}
     }
 }
