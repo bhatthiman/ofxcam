@@ -113,17 +113,12 @@ class Camera2Controller(private val context: Context) {
         val maxZoom = info.zoomMax.coerceAtMost(18f)
         zoom = zoom.coerceIn(minZoom.coerceAtMost(maxZoom), maxZoom)
 
-        try {
-            holder.setFixedSize(info.previewSize.width, info.previewSize.height)
-        } catch (error: Exception) {
-            onStatus?.invoke("Preview surface setup failed: ${error.message}")
-            return
-        }
-
-        startThread()
         previewSurface = surface
         opening = true
-        imageReader = ImageReader.newInstance(info.jpegSize.width, info.jpegSize.height, ImageFormat.JPEG, 2).apply {
+        try {
+            holder.setFixedSize(info.previewSize.width, info.previewSize.height)
+            startThread()
+            imageReader = ImageReader.newInstance(info.jpegSize.width, info.jpegSize.height, ImageFormat.JPEG, 2).apply {
             setOnImageAvailableListener({ reader ->
                 val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
                 val bytes = try {
@@ -134,6 +129,13 @@ class Camera2Controller(private val context: Context) {
                 }
                 onPhotoSaved?.invoke(bytes)
             }, handler)
+            }
+        } catch (error: Exception) {
+            opening = false
+            previewSurface = null
+            onStatus?.invoke("Preview output setup failed: ${error.message}")
+            stop()
+            return
         }
 
         onStatus?.invoke(
