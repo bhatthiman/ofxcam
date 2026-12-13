@@ -24,6 +24,7 @@ data class DeviceInfo(
     val logicalCameraId: String,
     val zoomMin: Float,
     val zoomMax: Float,
+    val zoomRatioSupported: Boolean,
     val previewSize: Size,
     val jpegSize: Size,
     val physicalLenses: List<PhysicalLensInfo>,
@@ -86,7 +87,8 @@ class Camera2Controller(private val context: Context) {
         return DeviceInfo(
             logicalCameraId = id,
             zoomMin = range?.lower ?: 1f,
-            zoomMax = range?.upper ?: 10f,
+            zoomMax = range?.upper ?: (characteristics.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f),
+            zoomRatioSupported = range != null,
             previewSize = preview,
             jpegSize = jpeg,
             physicalLenses = lenses,
@@ -223,13 +225,14 @@ class Camera2Controller(private val context: Context) {
 
     private fun applyZoom(builder: CaptureRequest.Builder, value: Float) {
         val info = deviceInfo ?: return
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
+        if (android.os.Build.VERSION.SDK_INT >= 30 && info.zoomRatioSupported) {
             builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, value.coerceIn(info.zoomMin, info.zoomMax))
         } else {
             val characteristics = manager.getCameraCharacteristics(info.logicalCameraId)
             val active = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return
-            val cropWidth = (active.width() / value).toInt().coerceAtLeast(1)
-            val cropHeight = (active.height() / value).toInt().coerceAtLeast(1)
+            val safeZoom = value.coerceIn(1f, info.zoomMax.coerceAtLeast(1f))
+            val cropWidth = (active.width() / safeZoom).toInt().coerceAtLeast(1)
+            val cropHeight = (active.height() / safeZoom).toInt().coerceAtLeast(1)
             val left = active.centerX() - cropWidth / 2
             val top = active.centerY() - cropHeight / 2
             builder.set(
