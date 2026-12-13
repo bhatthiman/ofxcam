@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.RectF
+import android.graphics.SurfaceTexture
 import android.graphics.ImageDecoder
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -12,8 +15,8 @@ import android.provider.MediaStore
 import android.content.ContentUris
 import android.util.Size
 import java.io.File
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.Surface
+import android.view.TextureView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -200,44 +203,95 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
 
 @Composable private fun CameraPreview(controller: Camera2Controller, enabled: Boolean, modifier: Modifier = Modifier) {
     val enabledState = rememberUpdatedState(enabled)
-    val previewView = remember { mutableStateOf<SurfaceView?>(null) }
-    val holderCallback = remember(controller) {
-        object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {
-                if (enabledState.value) controller.start(holder)
-            }
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                if (enabledState.value) controller.start(holder)
-            }
-            override fun surfaceDestroyed(holder: SurfaceHolder) {
-                controller.stop()
-            }
-        }
-    }
+    val outputSurface = remember { mutableStateOf<Surface?>(null) }
+    val textureView = remember { mutableStateOf<TextureView?>(null) }
 
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            SurfaceView(context).also { view ->
-                previewView.value = view
-                view.holder.addCallback(holderCallback)
+            TextureView(context).also { view ->
+                textureView.value = view
+                view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                        if (!enabledState.value) return
+                        runCatching {
+                            val info = controller.inspectBackCamera()
+                            surface.setDefaultBufferSize(info.previewSize.width, info.previewSize.height)
+                            configurePreviewTransform(view, info.previewSize)
+                            Surface(surface).also {
+                                outputSurface.value = it
+                                controller.start(it)
+                            }
+                        }.onFailure { /* Camera controller reports detailed startup errors. */ }
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                        runCatching { configurePreviewTransform(view, controller.inspectBackCamera().previewSize) }
+                    }
+
+                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                        controller.stop()
+                        outputSurface.value = null
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+                }
             }
         },
         update = { view ->
-            // Covers permission being granted after the SurfaceView was created.
-            if (enabledState.value && view.holder.surface.isValid) {
-                controller.start(view.holder)
+            if (enabledState.value && view.isAvailable && outputSurface.value == null) {
+                runCatching {
+                    val info = controller.inspectBackCamera()
+                    view.surfaceTexture?.setDefaultBufferSize(info.previewSize.width, info.previewSize.height)
+                    configurePreviewTransform(view, info.previewSize)
+                    Surface(view.surfaceTexture).also {
+                        outputSurface.value = it
+                        controller.start(it)
+                    }
+                }
             }
         }
     )
 
     DisposableEffect(Unit) {
         onDispose {
-            previewView.value?.holder?.removeCallback(holderCallback)
             controller.stop()
-            previewView.value = null
+            outputSurface.value = null
+            textureView.value = null
         }
     }
+}
+
+private fun configurePreviewTransform(view: TextureView, previewSize: Size) {
+    val width = view.width
+    val height = view.height
+    if (width == 0 || height == 0) return
+    val rotation = view.display?.rotation ?: Surface.ROTATION_0
+    val matrix = Matrix()
+    val viewRect = RectF(0f, 0f, width.toFloat(), height.toFloat())
+    val bufferRect = if (rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270) {
+        RectF(0f, 0f, previewSize.height.toFloat(), previewSize.width.toFloat())
+    } else {
+        RectF(0f, 0f, previewSize.width.toFloat(), previewSize.height.toFloat())
+    }
+    val cx = viewRect.centerX()
+    val cy = viewRect.centerY()
+    bufferRect.offset(cx - bufferRect.centerX(), cy - bufferRect.centerY())
+    matrix.setRectToRect(viewRect, bufferRect, Matrix.ScaleToFit.FILL)
+    val scale = maxOf(
+        height.toFloat() / bufferRect.height(),
+        width.toFloat() / bufferRect.width()
+    )
+    matrix.postScale(scale, scale, cx, cy)
+    val rotationDegrees = when (rotation) {
+        Surface.ROTATION_90 -> 90f
+        Surface.ROTATION_180 -> 180f
+        Surface.ROTATION_270 -> 270f
+        else -> 0f
+    }
+    matrix.postRotate(rotationDegrees, cx, cy)
+    view.setTransform(matrix)
 }
 
 @Composable private fun CaptureScreen(
