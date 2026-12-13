@@ -134,36 +134,43 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
 }
 
 @Composable private fun CameraPreview(controller: Camera2Controller, enabled: Boolean, modifier: Modifier = Modifier) {
-    var previewView by remember { mutableStateOf<SurfaceView?>(null) }
-    var callback by remember { mutableStateOf<SurfaceHolder.Callback?>(null) }
+    val enabledState = rememberUpdatedState(enabled)
+    val previewView = remember { mutableStateOf<SurfaceView?>(null) }
+    val holderCallback = remember(controller) {
+        object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                if (enabledState.value) controller.start(holder)
+            }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                if (enabledState.value) controller.start(holder)
+            }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                controller.stop()
+            }
+        }
+    }
 
     AndroidView(
         modifier = modifier,
         factory = { context ->
             SurfaceView(context).also { view ->
-                previewView = view
-                val surfaceCallback = object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) {
-                        if (enabled) controller.start(holder)
-                    }
-                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-                    override fun surfaceDestroyed(holder: SurfaceHolder) { controller.stop() }
-                }
-                callback = surfaceCallback
-                view.holder.addCallback(surfaceCallback)
+                previewView.value = view
+                view.holder.addCallback(holderCallback)
             }
         },
         update = { view ->
-            if (enabled && view.holder.surface.isValid) {
-                // Reopening is handled by the permission-gated SurfaceHolder callback.
+            // Covers permission being granted after the SurfaceView was created.
+            if (enabledState.value && view.holder.surface.isValid) {
+                controller.start(view.holder)
             }
         }
     )
 
-    DisposableEffect(previewView, callback, enabled) {
+    DisposableEffect(Unit) {
         onDispose {
-            if (previewView != null && callback != null) previewView?.holder?.removeCallback(callback!!)
+            previewView.value?.holder?.removeCallback(holderCallback)
             controller.stop()
+            previewView.value = null
         }
     }
 }
