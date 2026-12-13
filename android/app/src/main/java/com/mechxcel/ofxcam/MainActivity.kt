@@ -336,10 +336,10 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
             }
         }
         Text("ZOOM  ${"%.1f".format(zoom)}×", color = Color.White, fontWeight = FontWeight.SemiBold)
-        Slider(value = zoom, onValueChange = onZoom, valueRange = .5f..18f)
+        Slider(value = zoom, onValueChange = onZoom, valueRange = .5f..18f, enabled = !recording)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf(.5f, 1f, 3f, 6f, 9f, 18f).forEach { z ->
-                TextButton(onClick = { onZoom(z) }) { Text("${z}×", color = if (zoom == z) Mint else Color.White) }
+                TextButton(onClick = { onZoom(z) }, enabled = !recording) { Text("${z}×", color = if (zoom == z) Mint else Color.White) }
             }
         }
         if (mode == "VIDEO") {
@@ -355,11 +355,14 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                     if (autoZoomEnabled) {
                         Text("Zoom target · ${"%.1f".format(zoomTarget)}×", color = Mint)
                         Slider(
-                            value = zoomTarget.coerceAtLeast((zoom + 0.2f).coerceAtMost(18f)),
+                            value = zoomTarget.coerceIn(1f, 18f),
                             onValueChange = { zoomTarget = it },
-                            valueRange = (zoom + 0.2f).coerceAtMost(18f)..18f,
-                            enabled = !recording && zoom < 17.8f
+                            valueRange = 1f..18f,
+                            enabled = !recording
                         )
+                        if (zoomTarget <= zoom + 0.05f) {
+                            Text("Select a target above the current zoom (${"%.1f".format(zoom)}×).", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        }
                         Text("Zoom duration · ${zoomDuration.roundToInt()} seconds", color = Mint)
                         Slider(value = zoomDuration, onValueChange = { zoomDuration = it }, valueRange = 2f..12f, enabled = !recording)
                     }
