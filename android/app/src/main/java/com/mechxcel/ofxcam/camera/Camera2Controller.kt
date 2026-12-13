@@ -295,7 +295,7 @@ class Camera2Controller(private val context: Context) {
 
     val isVideoRecording: Boolean get() = mediaRecorder != null
 
-    fun startVideoRecording(): Boolean {
+    fun startVideoRecording(includeAudio: Boolean = false): Boolean {
         if (mediaRecorder != null) return false
         val camera = device ?: run { onStatus?.invoke("Camera is not ready"); return false }
         val preview = previewSurface ?: run { onStatus?.invoke("Preview surface unavailable"); return false }
@@ -303,8 +303,14 @@ class Camera2Controller(private val context: Context) {
         val output = File(context.cacheDir, "ofxcam_video_${System.currentTimeMillis()}.mp4")
         val recorder = try {
             MediaRecorder().apply {
+                if (includeAudio) setAudioSource(MediaRecorder.AudioSource.MIC)
                 setVideoSource(MediaRecorder.VideoSource.SURFACE)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                if (includeAudio) {
+                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                    setAudioEncodingBitRate(128_000)
+                    setAudioSamplingRate(44_100)
+                }
                 setVideoEncoder(MediaRecorder.VideoEncoder.H264)
                 setVideoSize(info.videoSize.width, info.videoSize.height)
                 setVideoFrameRate(30)
