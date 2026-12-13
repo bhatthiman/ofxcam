@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.mechxcel.ofxcam.camera.Camera2Controller
 import com.mechxcel.ofxcam.effects.CreativeEffects
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +69,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         cameraController = Camera2Controller(this).apply {
             onStatus = { message -> runOnUiThread { cameraStatus = message } }
-            onPhotoSaved = { bytes -> runOnUiThread { cameraStatus = savePhoto(bytes) } }
+            onPhotoSaved = { bytes ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val result = savePhoto(bytes)
+                    withContext(Dispatchers.Main) { cameraStatus = result }
+                }
+            }
         }
         permissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         setContent {
