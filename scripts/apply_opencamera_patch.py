@@ -5,7 +5,7 @@ root = Path("opencamera")
 main = root / "app/src/main/java/net/sourceforge/opencamera/MainActivity.java"
 manifest = root / "app/src/main/AndroidManifest.xml"
 menu = root / "app/src/main/res/menu/main.xml"
-studio = root / "app/src/main/java/net/sourceforge/opencamera/OfxcamStudioActivity.java"
+studio = root / "app/src/main/java/net/sourceforge/opencamera/OfxcamStudioActivity.java"\nsource_studio = Path("patches/opencamera/OfxcamStudioActivity.java")\nstudio.parent.mkdir(parents=True, exist_ok=True)\nstudio.write_text(source_studio.read_text(encoding="utf-8"), encoding="utf-8")
 
 src = main.read_text(encoding="utf-8")
 if "launchOfxcamStudio" not in src:
