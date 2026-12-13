@@ -18,7 +18,7 @@
 | Spiral Zoom Burst | Single-image processor implemented; reference comparison pending |
 | Studio | Image import, Zoom Burst/Spiral/Spin processing, preview and JPEG save implemented |
 | Gallery | Browse and preview ofxcam-owned images implemented |
-| Multi-image workflow | Data model only; PendingFrameRegistrar does not align frames |
+| Multi-image registration | Deterministic grayscale normalized cross-correlation estimates translation and confidence; rotation/scale/perspective and UI integration remain pending |
 | GitHub Actions | Lint, unit tests, APK build/verification and artifact upload; emulator smoke test is isolated and best-effort |
 
 ## Remaining implementation work
@@ -26,7 +26,7 @@
 1. M1: video recording, runtime permission/lifecycle tests and physical-device camera acceptance.
 2. M2: inspect the Motorola camera inventory, map real focal lengths and sensor sizes, then implement calibrated lens transitions and smooth handover.
 3. M3: compare Android output against the HTML reference, validate edge cases and profile memory/performance on device.
-4. M4: implement feature detection, robust transform estimation, reference-frame registration, centre lock and frame exclusion.
+4. M4: extend translation-only registration to rotation/scale-aware robust alignment, wire multi-image import and sequence rendering, then add reference-frame centre lock and poor-frame handling.
 5. M5: timed multi-frame capture, gallery import from the device library, share/export, progress and cancellation.
 
 See [the development roadmap](../docs/ROADMAP_M1_M5.md), [feature checklist](../docs/FEATURE_CHECKLIST.md), [HTML reference audit](../docs/HTML_REFERENCE_AUDIT.md) and [device test plan](../docs/DEVICE_TEST_PLAN.md).
