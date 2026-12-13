@@ -42,7 +42,11 @@ if "launchOfxcamLiveZoom" not in src:
 
     private void openOfxcam() {
         try {
-            OfxcamLiveZoom.show(this, preview);
+            if (preview != null && preview.isVideoRecording()) {
+                OfxcamLiveZoom.trigger(this, preview);
+            } else {
+                OfxcamLiveZoom.configure(this, preview);
+            }
         } catch (Exception ex) {
             android.util.Log.e("ofxcam", "Unable to open ofx controls", ex);
             android.widget.Toast.makeText(this, "ofx could not open: " + ex.getMessage(), android.widget.Toast.LENGTH_LONG).show();
@@ -76,8 +80,8 @@ if "setOfxcamZoomRatio" not in ps:
             if( thisError < error ) { error = thisError; nearest = i; }
         }
         camera_controller.setZoom(nearest, ratio);
-        applicationInterface.setZoomPref(nearest);
-        clearFocusAreas();
+        // Do not write preferences or clear focus areas on every animation tick.
+        // The effect owns only the live camera request; normal UI state is untouched.
         return true;
     }
 
