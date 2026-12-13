@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
+import android.content.ContentUris
+import android.util.Size
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.ComponentActivity
@@ -19,6 +21,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -479,10 +485,146 @@ private fun saveStudioImage(context: Context, bitmap: Bitmap): String {
     }
 }
 
+private data class GalleryEntry(val uri: Uri, val name: String, val dateAdded: Long)
+
 @Composable private fun GalleryScreen() {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("GALLERY", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        listOf("Originals", "Capture sequences", "Processed images", "Exported videos", "Editable projects").forEach { title -> Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) { Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Folder, null, tint = Mint); Spacer(Modifier.width(14.dp)); Text(title, color = Color.White) } } }
-        Text("Gallery browser and project persistence are pending.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var entries by remember { mutableStateOf<List<GalleryEntry>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Your ofxcam captures and edits appear here.") }
+    var selected by remember { mutableStateOf<Bitmap?>(null) }
+    var selectedName by remember { mutableStateOf("") }
+
+    suspend fun refresh() {
+        loading = true
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                val rows = mutableListOf<GalleryEntry>()
+                val projection = arrayOf(
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    MediaStore.Images.Media.DATE_ADDED
+                )
+                context.contentResolver.query(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    projection,
+                    "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?",
+                    arrayOf("Pictures/ofxcam%"),
+                    "${MediaStore.Images.Media.DATE_ADDED} DESC"
+                )?.use { cursor ->
+                    val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                    val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+                    val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(idColumn)
+                        rows += GalleryEntry(
+                            ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id),
+                            cursor.getString(nameColumn) ?: "ofxcam image",
+                            cursor.getLong(dateColumn)
+                        )
+                    }
+                }
+                rows
+            }
+        }
+        result.onSuccess {
+            entries = it
+            message = if (it.isEmpty()) "No ofxcam images yet. Capture a photo or save an edit first." else "${it.size} image(s)"
+        }.onFailure { message = "Gallery could not load: ${it.message}" }
+        loading = false
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("GALLERY", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            IconButton(onClick = { scope.launch { refresh() } }, enabled = !loading) {
+                Icon(Icons.Default.Refresh, "Refresh gallery", tint = Mint)
+            }
+        }
+        Text(message, color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (loading && entries.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Mint) }
+        } else if (entries.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.PhotoLibrary, null, tint = Color.Gray, modifier = Modifier.size(42.dp))
+                    Text("No saved images", color = Color.LightGray)
+                    Text("Capture or process an image to populate your gallery.", color = Color.Gray)
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(entries, key = { it.uri.toString() }) { entry ->
+                    Card(
+                        onClick = {
+                            scope.launch {
+                                val bitmap = runCatching { decodeStudioImage(context, entry.uri) }
+                                bitmap.onSuccess {
+                                    selected = it
+                                    selectedName = entry.name
+                                }.onFailure { message = "Could not open image: ${it.message}" }
+                            }
+                        },
+                        colors = CardDefaults.cardColors(containerColor = Panel)
+                    ) {
+                        Column {
+                            var thumbnail by remember(entry.uri) { mutableStateOf<Bitmap?>(null) }
+                            LaunchedEffect(entry.uri) {
+                                thumbnail = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        context.contentResolver.loadThumbnail(entry.uri, Size(360, 360), null)
+                                    }.getOrNull()
+                                }
+                            }
+                            if (thumbnail != null) {
+                                Image(
+                                    bitmap = thumbnail!!.asImageBitmap(),
+                                    contentDescription = entry.name,
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Image, null, tint = Color.Gray)
+                                }
+                            }
+                            Text(
+                                entry.name,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                modifier = Modifier.padding(5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (selected != null) {
+        Dialog(onDismissRequest = { selected = null }) {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(selectedName, color = Color.White, maxLines = 1)
+                    Image(
+                        bitmap = selected!!.asImageBitmap(),
+                        contentDescription = selectedName,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                    Button(onClick = { selected = null }, modifier = Modifier.fillMaxWidth()) { Text("Close") }
+                }
+            }
+        }
     }
 }
