@@ -67,11 +67,15 @@ private val Mint = Color(0xFF91D5C3)
 class MainActivity : ComponentActivity() {
     private lateinit var cameraController: Camera2Controller
     private var permissionGranted by mutableStateOf(false)
+    private var audioPermissionGranted by mutableStateOf(false)
     private var cameraStatus by mutableStateOf("Camera permission required")
 
-    private val requestCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        permissionGranted = granted
-        cameraStatus = if (granted) "Starting camera…" else "Camera permission denied"
+    private val requestCamera = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        permissionGranted = results[Manifest.permission.CAMERA] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        audioPermissionGranted = results[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        cameraStatus = if (permissionGranted) "Starting camera…" else "Camera permission denied"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,12 +97,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         permissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        audioPermissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         setContent {
             OfxcamApp(
                 controller = cameraController,
                 hasPermission = permissionGranted,
+                audioPermissionGranted = audioPermissionGranted,
                 status = cameraStatus,
-                onRequestPermission = { requestCamera.launch(Manifest.permission.CAMERA) }
+                onRequestPermission = { requestCamera.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }
             )
         }
     }
@@ -160,6 +166,7 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
 @Composable private fun OfxcamApp(
     controller: Camera2Controller,
     hasPermission: Boolean,
+    audioPermissionGranted: Boolean,
     status: String,
     onRequestPermission: () -> Unit
 ) {
@@ -351,7 +358,7 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                         controller.stopVideoRecording()
                         recording = false
                     } else {
-                        recording = controller.startVideoRecording()
+                        recording = controller.startVideoRecording(includeAudio = audioPermissionGranted)
                     }
                 }
             }) {
