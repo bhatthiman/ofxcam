@@ -30,7 +30,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Build upstream Open Camera baseline
+      - name: Apply ofxcam Studio integration
+        run: python3 scripts/apply_opencamera_patch.py
+
+      - name: Build Open Camera with ofxcam Studio
         working-directory: opencamera
         run: ./gradlew --no-daemon assembleDebug
 
