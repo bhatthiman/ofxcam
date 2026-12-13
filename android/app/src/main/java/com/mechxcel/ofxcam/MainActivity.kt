@@ -173,7 +173,10 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
             NavigationBar(containerColor = Ink) {
                 Tab.entries.forEach { t ->
                     val icon = when(t) { Tab.Capture -> Icons.Default.CameraAlt; Tab.Zoom -> Icons.Default.ZoomIn; Tab.Effects -> Icons.Default.AutoAwesome; Tab.Studio -> Icons.Default.Tune; Tab.Gallery -> Icons.Default.PhotoLibrary }
-                    NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(icon, t.label) }, label = { Text(t.label) },
+                    NavigationBarItem(selected = tab == t, onClick = {
+                        if (controller.isVideoRecording) controller.stopVideoRecording()
+                        tab = t
+                    }, icon = { Icon(icon, t.label) }, label = { Text(t.label) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Mint, selectedTextColor = Mint, indicatorColor = Panel, unselectedIconColor = Color.LightGray, unselectedTextColor = Color.LightGray))
                 }
             }
@@ -248,6 +251,11 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
     onRequestPermission: () -> Unit
 ) {
     var recording by remember { mutableStateOf(false) }
+    LaunchedEffect(status) {
+        if (status.contains("failed", ignoreCase = true) || status.contains("could not start", ignoreCase = true)) recording = false
+        if (status.startsWith("Recording video")) recording = true
+        if (status == "Video saved") recording = false
+    }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             AssistChip(onClick = {}, label = { Text("CAMERA2") })
@@ -272,7 +280,13 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
             IconButton(onClick = {}) { Icon(Icons.Default.Photo, "Gallery", tint = Color.White) }
             SingleChoiceSegmentedButtonRow {
                 listOf("PHOTO", "VIDEO").forEachIndexed { i, value ->
-                    SegmentedButton(selected = mode == value, onClick = { onMode(value) }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(value) }
+                    SegmentedButton(selected = mode == value, onClick = {
+                        if (recording && mode == "VIDEO") {
+                            controller.stopVideoRecording()
+                            recording = false
+                        }
+                        onMode(value)
+                    }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(value) }
                 }
             }
             IconButton(onClick = {
