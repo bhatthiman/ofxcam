@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.graphics.ImageFormat
+import android.graphics.SurfaceTexture
 import android.hardware.camera2.*
 import android.media.ImageReader
 import android.media.MediaRecorder
@@ -75,7 +76,7 @@ class Camera2Controller(private val context: Context) {
             .maxByOrNull { it.width.toLong() * it.height }
             ?: videoSizes.maxByOrNull { it.width.toLong() * it.height }
             ?: error("Camera $id has no MediaRecorder output size")
-        val previewSizes = map.getOutputSizes(SurfaceHolder::class.java)?.toList().orEmpty()
+        val previewSizes = map.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
         val preview = previewSizes
             .filter { it.width <= 1920 && it.height <= 1440 }
             .maxByOrNull { it.width.toLong() * it.height }
@@ -110,8 +111,7 @@ class Camera2Controller(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun start(holder: SurfaceHolder) {
-        val surface = holder.surface
+    fun start(surface: Surface) {
         if (!surface.isValid) {
             onStatus?.invoke("Waiting for preview surface")
             return
@@ -400,7 +400,7 @@ class Camera2Controller(private val context: Context) {
             Surface.ROTATION_270 -> 270
             else -> 0
         }
-        return (sensor + degrees) % 360
+        return (sensor - degrees + 360) % 360
     }
 
     private fun startThread() {
@@ -428,6 +428,7 @@ class Camera2Controller(private val context: Context) {
         runCatching { imageReader?.close() }
         imageReader = null
         previewRequest = null
+        previewSurface?.let { surface -> runCatching { surface.release() } }
         previewSurface = null
         opening = false
         thread?.quitSafely()
