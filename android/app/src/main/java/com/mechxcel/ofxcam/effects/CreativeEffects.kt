@@ -89,7 +89,8 @@ object CreativeEffects {
         centre: Centre = Centre(),
         zoomStrength: Float = 1.6f,
         rotationDegrees: Float = 24f,
-        iterations: Int = 30
+        iterations: Int = 30,
+        outward: Boolean = false
     ): Bitmap {
         val steps = iterations.coerceIn(24, 120)
         val px = centre.x.coerceIn(0.05f, 0.95f)
@@ -101,7 +102,7 @@ object CreativeEffects {
         val canvas = Canvas(output)
         for (i in 0 until steps) {
             val t = i.toFloat() / (steps - 1)
-            val scale = EffectGeometry.zoomScale(i, steps, zoomStrength)
+            val scale = EffectGeometry.zoomScale(i, steps, zoomStrength, outward)
             val crop = EffectGeometry.zoomCrop(source.width, source.height, px, py, scale)
             val src = Rect(
                 floor(crop.left).toInt().coerceIn(0, source.width - 1),
