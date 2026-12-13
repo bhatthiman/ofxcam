@@ -1,43 +1,36 @@
-# Implementation status — baseline
+# Implementation status
 
-**Current milestone:** M0 — GUI prototype verified by the user.  
-**Next target:** M1–M5, defined in [the development roadmap](../docs/ROADMAP_M1_M5.md).
+**Current milestone:** M1 camera foundation and initial M3/M5 workflows implemented; physical-device validation pending.
 
 | Area | Actual source status |
 |---|---|
-| Jetpack Compose five-tab navigation | GUI scaffolded; installed APK opens the GUI |
-| Capture preview | Placeholder in Compose UI; Camera2 controller is not connected |
-| Camera2 controller | Class exists; not wired to the Capture screen |
-| Still capture | Controller method exists; no end-to-end UI/save workflow |
+| Jetpack Compose five-tab navigation | Implemented |
+| Capture preview | Camera2 rear preview connected; device test pending |
+| Still capture | Camera2 JPEG capture saved to Pictures/ofxcam; device test pending |
+| Camera lifecycle / permissions | Surface lifecycle and permission re-entry handling implemented; device test pending |
+| Camera diagnostics | Camera2 status, open/session/capture errors and basic camera metadata exposed in status |
 | Video recording | Not implemented |
-| Zoom slider | UI state only; not connected to Camera2Controller.setZoom |
-| 0.5×–18× lens calibration | Not implemented; ranges are design targets only |
-| Zoom Burst Kotlin processor | Preliminary approximation; not HTML-equivalent and not wired to UI/media |
-| Spin Kotlin processor | Preliminary approximation; HTML overscan algorithm not implemented and not wired to UI/media |
-| Spiral Zoom Burst | UI selection only; processor not implemented |
-| Studio import / apply / export | Placeholder controls |
-| Multi-image workflow | Data model/interface only; PendingFrameRegistrar does not align frames |
-| Gallery | Placeholder categories; no media browser |
-| GitHub Actions debug APK workflow | Present; build result must be checked per commit |
+| Zoom control | HAL zoom ratio when supported; sensor crop fallback otherwise; physical lens handover not implemented |
+| Camera inventory | Logical rear camera, zoom range, stream sizes and logical multi-camera physical IDs inspected at runtime |
+| 0.5×–18× lens calibration | Not implemented; UI ranges remain targets, not device-calibrated lens boundaries |
+| Zoom Burst | Geometric crop progression, focal point, inward/outward direction, alpha accumulation and screen highlight implemented; pixel/device comparison pending |
+| Spin | Arbitrary pivot, sampled overscan fit, direction, alpha accumulation and screen highlight implemented; pixel/device comparison pending |
+| Spiral Zoom Burst | Single-image processor implemented; reference comparison pending |
+| Studio | Image import, Zoom Burst/Spiral/Spin processing, preview and JPEG save implemented |
+| Gallery | Browse and preview ofxcam-owned images implemented |
+| Multi-image workflow | Data model only; PendingFrameRegistrar does not align frames |
+| GitHub Actions | Lint, unit tests, APK build/verification and artifact upload; emulator smoke test is isolated and best-effort |
 
-## Known algorithm gaps
+## Remaining implementation work
 
-The current `CreativeEffects.kt` must not be described as a faithful HTML port yet.
+1. M1: video recording, runtime permission/lifecycle tests and physical-device camera acceptance.
+2. M2: inspect the Motorola camera inventory, map real focal lengths and sensor sizes, then implement calibrated lens transitions and smooth handover.
+3. M3: compare Android output against the HTML reference, validate edge cases and profile memory/performance on device.
+4. M4: implement feature detection, robust transform estimation, reference-frame registration, centre lock and frame exclusion.
+5. M5: timed multi-frame capture, gallery import from the device library, share/export, progress and cancellation.
 
-- Zoom Burst currently uses a linear scale approximation and different defaults. The HTML uses geometric scale progression, focal-point crop geometry, ascending alpha accumulation and a 12% screen highlight pass.
-- Spin currently rotates around a pivot without the HTML dynamic arbitrary-pivot overscan calculation. The HTML also uses specific frame/angle defaults, ascending alpha accumulation and a 10% screen highlight pass.
-- The authoritative details are recorded in [HTML_REFERENCE_AUDIT.md](../docs/HTML_REFERENCE_AUDIT.md).
+See [the development roadmap](../docs/ROADMAP_M1_M5.md), [feature checklist](../docs/FEATURE_CHECKLIST.md), [HTML reference audit](../docs/HTML_REFERENCE_AUDIT.md) and [device test plan](../docs/DEVICE_TEST_PLAN.md).
 
-## Next execution steps
+## Licensing
 
-1. M1: choose and validate the camera foundation; connect preview, still capture and video.
-2. M2: calibrate the actual physical camera mapping and continuous 0.5×–18× zoom.
-3. M3: port and compare the HTML Zoom Burst and Spin algorithms.
-4. M4: implement multi-image registration, reference-frame centre lock and frame exclusion.
-5. M5: connect capture, effects, Studio, Gallery and export into complete workflows.
-
-See [ROADMAP_M1_M5.md](../docs/ROADMAP_M1_M5.md), [FEATURE_CHECKLIST.md](../docs/FEATURE_CHECKLIST.md) and [DEVICE_TEST_PLAN.md](../docs/DEVICE_TEST_PLAN.md).
-
-## Camera foundation / licensing gate
-
-Open Camera is being considered as a camera-engine foundation. Its upstream project is GPL-3.0-or-later, while this repository currently has an MIT LICENSE. Do not copy or integrate upstream source until the distribution/licensing approach has been reviewed and decided. Preserve the current GUI and source on a backup branch before any structural migration.
+The repository remains MIT-licensed. Open Camera upstream is GPL-3.0-or-later; do not copy or integrate its source without an explicit licensing decision. The current camera implementation uses Android Camera2 APIs directly.
