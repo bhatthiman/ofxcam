@@ -291,6 +291,8 @@ class Camera2Controller(private val context: Context) {
         }
     }
 
+    val isVideoRecording: Boolean get() = mediaRecorder != null
+
     fun startVideoRecording(): Boolean {
         if (mediaRecorder != null) return false
         val camera = device ?: run { onStatus?.invoke("Camera is not ready"); return false }
@@ -316,6 +318,9 @@ class Camera2Controller(private val context: Context) {
         }
         mediaRecorder = recorder
         recordingFile = output
+        runCatching { session?.stopRepeating() }
+        runCatching { session?.close() }
+        session = null
         try {
             camera.createCaptureSession(listOf(preview, recorder.surface), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(configured: CameraCaptureSession) {
