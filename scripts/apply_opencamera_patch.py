@@ -108,3 +108,38 @@ if "action_ofxcam_live_zoom" not in menu_text:
     menu_text = menu_text.replace("</menu>", item + "\n</menu>")
 menu.write_text(menu_text, encoding="utf-8")
 print("Applied ofxcam Studio and Live Zoom integration.")
+
+# Add a dedicated on-screen ofxcam shortcut; Open Camera runs immersive/fullscreen,
+# so the Android options overflow is not a dependable entry point.
+activity_layout = root / "app/src/main/res/layout/activity_main.xml"
+layout_text = activity_layout.read_text(encoding="utf-8")
+if 'android:id="@+id/ofxcam_live_zoom"' not in layout_text:
+    anchor = '''    <ImageButton
+        android:id="@+id/popup"'''
+    button = '''    <Button
+        android:id="@+id/ofxcam_live_zoom"
+        android:layout_width="@dimen/onscreen_button_size"
+        android:layout_height="@dimen/onscreen_button_size"
+        android:text="FX"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:textSize="14sp"
+        android:contentDescription="ofxcam Live Zoom"
+        android:background="@drawable/circle_background"
+        android:backgroundTint="@color/icons_background_tint"
+        android:onClick="launchOfxcamLiveZoom" />
+
+'''
+    if anchor not in layout_text:
+        raise SystemExit("Could not locate popup button in activity_main.xml")
+    layout_text = layout_text.replace(anchor, button + anchor, 1)
+    activity_layout.write_text(layout_text, encoding="utf-8")
+
+main_ui = root / "app/src/main/java/net/sourceforge/opencamera/ui/MainUI.java"
+ui_text = main_ui.read_text(encoding="utf-8")
+if "R.id.ofxcam_live_zoom" not in ui_text:
+    anchor = "            buttons_permanent.add(main_activity.findViewById(R.id.settings));"
+    if anchor not in ui_text:
+        raise SystemExit("Could not locate permanent settings button in MainUI")
+    ui_text = ui_text.replace(anchor, anchor + "\\n            buttons_permanent.add(main_activity.findViewById(R.id.ofxcam_live_zoom));", 1)
+    main_ui.write_text(ui_text, encoding="utf-8")
