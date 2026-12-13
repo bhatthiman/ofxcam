@@ -1,6 +1,6 @@
 # Implementation status
 
-**Current milestone:** M1 camera foundation and initial M3/M5 workflows implemented; physical-device validation pending.
+**Current milestone:** M1 camera foundation (preview, still and video capture) and initial M3/M5 workflows implemented; physical-device validation pending.
 
 | Area | Actual source status |
 |---|---|
@@ -9,7 +9,7 @@
 | Still capture | Camera2 JPEG capture saved to Pictures/ofxcam; device test pending |
 | Camera lifecycle / permissions | Surface lifecycle and permission re-entry handling implemented; device test pending |
 | Camera diagnostics | Camera2 status, open/session/capture errors and basic camera metadata exposed in status |
-| Video recording | Not implemented |
+| Video recording | Camera2 + MediaRecorder MP4 capture with optional microphone audio and MediaStore save implemented; device test pending |
 | Zoom control | HAL zoom ratio when supported; sensor crop fallback otherwise; physical lens handover not implemented |
 | Camera inventory | Logical rear camera, zoom range, stream sizes and logical multi-camera physical IDs inspected at runtime |
 | 0.5×–18× lens calibration | Not implemented; UI ranges remain targets, not device-calibrated lens boundaries |
@@ -23,7 +23,7 @@
 
 ## Remaining implementation work
 
-1. M1: video recording, runtime permission/lifecycle tests and physical-device camera acceptance.
+1. M1: test video recording/audio, runtime permission/lifecycle and physical-device camera acceptance.
 2. M2: inspect the Motorola camera inventory, map real focal lengths and sensor sizes, then implement calibrated lens transitions and smooth handover.
 3. M3: compare Android output against the HTML reference, validate edge cases and profile memory/performance on device.
 4. M4: extend translation-only registration to rotation/scale-aware robust alignment, wire multi-image import and sequence rendering, then add reference-frame centre lock and poor-frame handling.
