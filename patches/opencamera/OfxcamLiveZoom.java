@@ -115,8 +115,9 @@ final class OfxcamLiveZoom {
     }
     private static Spinner spinner(Activity a, String[] values) {
         Spinner s = new Spinner(a);
-        s.setAdapter(new ArrayAdapter<>(a, android.R.layout.simple_spinner_item, values));
-        s.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(a, android.R.layout.simple_spinner_item, values);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        s.setAdapter(adapter);
         s.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 48)));
         return s;
     }
