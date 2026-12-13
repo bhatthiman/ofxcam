@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Open Camera baseline with ofxcam source integration
+    name: Build Open Camera with ofxcam Studio
     runs-on: ubuntu-latest
     steps:
       - name: Checkout ofxcam and Open Camera source
@@ -34,7 +34,7 @@ jobs:
         working-directory: opencamera
         run: ./gradlew --no-daemon assembleDebug
 
-      - name: Upload baseline APK
+      - name: Upload ofxcam APK
         uses: actions/upload-artifact@v4
         with:
           name: ofxcam-opencamera-debug-apk
