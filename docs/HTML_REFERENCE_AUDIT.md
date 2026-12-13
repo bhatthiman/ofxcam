@@ -71,3 +71,30 @@ The HTML Live Spin path is multi-frame capture, but it does not perform feature-
 - Use captured full-resolution stills for final still outputs; the HTML's browser capture source resolution may differ by device.
 - Keep M4 registration as a separate pre-processing stage, then apply the same effect mathematics to aligned frames.
 - Validate with fixed source images and a reproducible comparison set; screenshots of controls are not sufficient.
+
+## Live Zoom — HTML trajectory
+
+Controls and defaults:
+- Start magnification: 1.0×.
+- End magnification: 2.0×.
+- One-way leg duration: 3.0 seconds.
+- Curve: Linear (alternatives: Optical / Log, Ease In-Out, Fast Start → Settle).
+- Playback: One-Way (alternative: Cycle).
+- Cycles: 1, range 1–5.
+- Peak Hold: 0.3 seconds.
+- Manual zoom slider: 1.0×–8.0× in 0.05× increments.
+- Output resolution selector: 720p by default, with 1080p and Max options.
+
+Trajectory equations:
+- Linear: `from + (to - from) * t`.
+- Optical / Log: `from * pow(to / from, t)`.
+- Ease In-Out: cubic ease-in-out progress, applied geometrically between magnifications.
+- Fast Start → Settle: `e = 1 - pow(1 - t, 4)`, then geometric interpolation.
+- One-Way evaluates one leg from Start to End.
+- Cycle evaluates Start→End, holds at End, then End→Start; total duration is `cycles * (2 * legDuration + peakHold)`. It finishes at Start.
+
+Android implementation note:
+- The Android port drives Open Camera's active Preview/CameraController zoom request rather than post-cropping recorded video.
+- Fractional zoom is available through Camera2's smooth zoom parameter; Camera1 can only use the nearest supported discrete zoom step.
+- Start and End values are clamped to the active camera's reported zoom limits. The HTML's 1×–8× slider is not a promise that every Android camera supports that range.
+- Output resolution remains controlled by Open Camera's existing video settings in this first integration; it is not silently changed by the zoom effect.
