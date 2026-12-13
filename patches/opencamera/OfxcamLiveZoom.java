@@ -24,6 +24,7 @@ final class OfxcamLiveZoom {
     private static long startMs;
     private static Preview activePreview;
     private static Config activeConfig;
+    private static Config savedConfig;
 
     private static final class Config {
         float startZ, endZ, legSec, holdSec;
@@ -33,7 +34,7 @@ final class OfxcamLiveZoom {
         float minZ, maxZ;
     }
 
-    static void show(Activity activity, Preview preview) {
+    static void configure(Activity activity, Preview preview) {
         if (preview == null || !preview.supportsZoom()) {
             Toast.makeText(activity, "Zoom is not supported by the active camera.", Toast.LENGTH_LONG).show();
             return;
@@ -63,45 +64,57 @@ final class OfxcamLiveZoom {
         root.addView(label(activity, "Playback mode")); root.addView(mode);
         root.addView(cycles); root.addView(hold);
 
-        TextView info = label(activity, running ? "Live zoom is running" : "Ready. Start video recording first, then start the zoom.");
+        TextView info = label(activity, "Save settings now. Start recording, then tap ofx to run the move.");
         root.addView(info);
 
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle("ofx")
                 .setView(root)
                 .setNegativeButton("Close", (d, w) -> d.dismiss())
-                .setNeutralButton(running ? "Stop" : "Start", null)
+                .setPositiveButton("Save settings", null)
+                .setNeutralButton("Close", null)
                 .create();
         dialog.setOnShowListener(d -> {
-            Button action = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-            action.setText(running ? "Stop" : "Start");
+            Button action = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             action.setOnClickListener(v -> {
-                if (running) {
-                    stop();
-                    info.setText("Stopped. Camera remains at its current magnification.");
-                    action.setText("Start");
-                    return;
-                }
                 try {
-                    Config c = new Config();
-                    c.minZ = min; c.maxZ = max;
-                    c.startZ = clamp(Float.parseFloat(start.getText().toString()), min, max);
-                    c.endZ = clamp(Float.parseFloat(end.getText().toString()), min, max);
-                    c.legSec = clamp(Float.parseFloat(duration.getText().toString()), 0.2f, 120f);
-                    c.cycles = Math.round(clamp(Float.parseFloat(cycles.getText().toString()), 1f, 5f));
-                    c.holdSec = clamp(Float.parseFloat(hold.getText().toString()), 0f, 30f);
-                    c.cycle = mode.getSelectedItemPosition() == 1;
-                    c.curve = new String[]{"linear", "optical", "easeInOut", "fastStart"}[curve.getSelectedItemPosition()];
-                    if (c.startZ <= 0 || c.endZ <= 0) throw new IllegalArgumentException("Zoom values must be positive.");
-                    start(activity, preview, c);
-                    info.setText("Running · " + (c.cycle ? "Cycle" : "One-Way") + " · " + c.curve);
-                    action.setText("Stop");
+                    Config cfg = new Config();
+                    cfg.minZ = min; cfg.maxZ = max;
+                    cfg.startZ = clamp(Float.parseFloat(start.getText().toString()), min, max);
+                    cfg.endZ = clamp(Float.parseFloat(end.getText().toString()), min, max);
+                    cfg.legSec = clamp(Float.parseFloat(duration.getText().toString()), 0.2f, 120f);
+                    cfg.cycles = Math.round(clamp(Float.parseFloat(cycles.getText().toString()), 1f, 5f));
+                    cfg.holdSec = clamp(Float.parseFloat(hold.getText().toString()), 0f, 30f);
+                    cfg.cycle = mode.getSelectedItemPosition() == 1;
+                    cfg.curve = new String[]{"linear", "optical", "easeInOut", "fastStart"}[curve.getSelectedItemPosition()];
+                    if (cfg.startZ <= 0 || cfg.endZ <= 0) throw new IllegalArgumentException("Zoom values must be positive.");
+                    savedConfig = cfg;
+                    info.setText("Settings saved. Start recording and tap ofx to trigger.");
+                    Toast.makeText(activity, "ofx settings saved", Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
                 } catch (Exception ex) {
                     Toast.makeText(activity, "Check the zoom settings: " + ex.getMessage(), Toast.LENGTH_LONG).show();
                 }
             });
         });
         dialog.show();
+    }
+
+    static void trigger(Activity activity, Preview preview) {
+        if (preview == null || !preview.isVideoRecording()) {
+            Toast.makeText(activity, "Start video recording, then tap ofx.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (running) {
+            stop();
+            Toast.makeText(activity, "Zoom effect stopped.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (savedConfig == null) {
+            configure(activity, preview);
+            return;
+        }
+        start(activity, preview, savedConfig);
     }
 
     private static EditText field(Activity a, String hint, String value) {
@@ -143,7 +156,7 @@ final class OfxcamLiveZoom {
                 }
                 float z = evaluate(elapsed, c);
                 activePreview.setOfxcamZoomRatio(clamp(z, c.minZ, c.maxZ));
-                HANDLER.postDelayed(this, 16L);
+                HANDLER.postDelayed(this, 33L);
             }
         };
         HANDLER.post(frameTask);
