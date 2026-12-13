@@ -8,15 +8,15 @@ A visible UI control does not count as implementation.
 
 - [ ] Camera engine decision and licence review
 - [ ] Backup existing GUI branch
-- [ ] Live rear-camera preview connected to Capture tab
-- [ ] Still capture connected and original saved
+- [x] Live rear-camera preview connected to Capture tab (implemented; device test pending)
+- [x] Still capture connected and original saved (implemented; device test pending)
 - [ ] Video recording connected and finalized
-- [ ] Lifecycle, permissions and camera error handling
+- [x] Lifecycle, permissions and Camera2 status/error handling (implemented; device test pending)
 - [ ] Device-tested camera baseline APK
 
 ## M2 — Smooth 0.5×–18× zoom
 
-- [ ] Runtime logical/physical camera inventory
+- [x] Runtime logical/physical camera inventory (implemented; device test pending)
 - [ ] Focal-length / sensor / crop calibration
 - [ ] Ultra-wide 0.5×–1.2× mapping
 - [ ] Main 1×–3× mapping
@@ -32,23 +32,23 @@ A visible UI control does not count as implementation.
 
 ### Zoom Burst
 
-- [ ] HTML geometric zoom curve
-- [ ] Inward / outward direction
-- [ ] Focal point and crop geometry
-- [ ] HTML step count and alpha order
-- [ ] 12% screen highlight pass
-- [ ] HTML parameter defaults and limits
+- [x] HTML geometric zoom curve (implemented; pixel comparison pending)
+- [x] Inward / outward direction
+- [x] Focal point and crop geometry
+- [x] HTML step count and alpha order
+- [x] 12% screen highlight pass
+- [x] HTML parameter defaults and limits
 - [ ] Full-resolution still input
 - [ ] HTML-vs-Android reference comparison
 - [ ] Device-tested output and memory behaviour
 
 ### Spin — GPU / single frame
 
-- [ ] HTML arbitrary-pivot rotation
-- [ ] Dynamic overscan and 1.015 safety multiplier
-- [ ] Clockwise / anticlockwise direction
-- [ ] HTML angle and iteration defaults / limits
-- [ ] HTML alpha order and 10% screen highlight pass
+- [x] HTML arbitrary-pivot rotation
+- [x] Dynamic overscan and 1.015 safety multiplier
+- [x] Clockwise / anticlockwise direction
+- [x] HTML angle and iteration defaults / limits
+- [x] HTML alpha order and 10% screen highlight pass
 - [ ] Full-resolution still input
 - [ ] HTML-vs-Android reference comparison
 - [ ] Device-tested output and memory behaviour
@@ -77,25 +77,27 @@ A visible UI control does not count as implementation.
 
 ## M5 — Integrated workflow
 
-- [ ] Capture tab camera workflow
-- [ ] Zoom tab calibrated control
+- [x] Capture tab camera workflow (preview + still capture)
+- [ ] Zoom tab device-calibrated control (generic HAL zoom control implemented; lens calibration pending)
 - [ ] Effects tab Zoom Burst capture
 - [ ] Effects tab Spin capture
-- [ ] Studio single-image import / processing
+- [x] Studio single-image import / processing
 - [ ] Studio multi-image import / processing
-- [ ] Centre/pivot selection and parameter controls
+- [x] Centre/pivot selection and parameter controls
 - [ ] Progress and cancellation
 - [ ] Original and processed-media separation
-- [ ] Gallery browsing
+- [x] Gallery browsing (app-owned images; device test pending)
 - [ ] Export and share
-- [ ] GitHub Actions APK build
+- [x] GitHub Actions APK build and artifact upload
 - [ ] Complete on-device M5 acceptance run
 
-## Known baseline gaps
+## Remaining gaps
 
-- The current Capture screen is a placeholder; Camera2Controller is not connected to the UI.
-- The zoom slider is UI state only; it does not currently call Camera2Controller.setZoom.
-- Current Kotlin Zoom Burst is not HTML-equivalent (linear rather than geometric scale progression and different parameter defaults).
-- Current Kotlin Spin lacks the HTML dynamic arbitrary-pivot overscan calculation.
-- Studio import/apply buttons are placeholders.
-- MultiFramePipeline uses PendingFrameRegistrar and does not align frames.
+- Video recording is not implemented.
+- Zoom range and physical camera metadata are read from Camera2, but lens handover, focal-length calibration and 0.5×–18× device acceptance are not implemented.
+- HTML-vs-Android pixel comparisons and physical-device performance/memory tests remain pending.
+- Full-resolution Studio import is capped at 4096 px on the longest side to bound memory use.
+- Effects tab is not yet connected to timed multi-frame camera capture.
+- MultiFramePipeline still uses PendingFrameRegistrar; no feature detection or frame alignment is implemented.
+- Gallery currently browses ofxcam-owned images; arbitrary device-library browsing and share/export actions remain pending.
+- Emulator CI is best-effort because hosted runner emulator boot can time out; build/lint/unit tests and APK upload run independently.
