@@ -217,7 +217,7 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
                         runCatching {
                             val info = controller.inspectBackCamera()
                             surface.setDefaultBufferSize(info.previewSize.width, info.previewSize.height)
-                            configurePreviewTransform(view, info.previewSize)
+                            configurePreviewTransform(view, info.previewSize, info.sensorOrientation)
                             Surface(surface).also {
                                 outputSurface.value = it
                                 controller.start(it)
@@ -226,7 +226,7 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
                     }
 
                     override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-                        runCatching { configurePreviewTransform(view, controller.inspectBackCamera().previewSize) }
+                        runCatching { controller.inspectBackCamera().let { configurePreviewTransform(view, it.previewSize, it.sensorOrientation) } }
                     }
 
                     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
@@ -263,14 +263,21 @@ private enum class Tab(val label: String) { Capture("Capture"), Zoom("Zoom"), Ef
     }
 }
 
-private fun configurePreviewTransform(view: TextureView, previewSize: Size) {
+private fun configurePreviewTransform(view: TextureView, previewSize: Size, sensorOrientation: Int) {
     val width = view.width
     val height = view.height
     if (width == 0 || height == 0) return
-    val rotation = view.display?.rotation ?: Surface.ROTATION_0
+    val displayRotation = view.display?.rotation ?: Surface.ROTATION_0
+    val displayDegrees = when (displayRotation) {
+        Surface.ROTATION_90 -> 90
+        Surface.ROTATION_180 -> 180
+        Surface.ROTATION_270 -> 270
+        else -> 0
+    }
+    val relativeRotation = (sensorOrientation - displayDegrees + 360) % 360
     val matrix = Matrix()
     val viewRect = RectF(0f, 0f, width.toFloat(), height.toFloat())
-    val bufferRect = if (rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270) {
+    val bufferRect = if (relativeRotation == 90 || relativeRotation == 270) {
         RectF(0f, 0f, previewSize.height.toFloat(), previewSize.width.toFloat())
     } else {
         RectF(0f, 0f, previewSize.width.toFloat(), previewSize.height.toFloat())
@@ -284,13 +291,7 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size) {
         width.toFloat() / bufferRect.width()
     )
     matrix.postScale(scale, scale, cx, cy)
-    val rotationDegrees = when (rotation) {
-        Surface.ROTATION_90 -> 90f
-        Surface.ROTATION_180 -> 180f
-        Surface.ROTATION_270 -> 270f
-        else -> 0f
-    }
-    matrix.postRotate(rotationDegrees, cx, cy)
+    matrix.postRotate(relativeRotation.toFloat(), cx, cy)
     view.setTransform(matrix)
 }
 
