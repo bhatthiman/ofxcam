@@ -6,6 +6,8 @@ import android.content.Context
 import android.graphics.ImageFormat
 import android.hardware.camera2.*
 import android.media.ImageReader
+import android.media.MediaRecorder
+import java.io.File
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Size
@@ -27,6 +29,7 @@ data class DeviceInfo(
     val zoomRatioSupported: Boolean,
     val previewSize: Size,
     val jpegSize: Size,
+    val videoSize: Size,
     val physicalLenses: List<PhysicalLensInfo>,
     val burstSupported: Boolean,
     val rawSupported: Boolean
@@ -45,12 +48,15 @@ class Camera2Controller(private val context: Context) {
     private var previewRequest: CaptureRequest.Builder? = null
     private var previewSurface: Surface? = null
     private var imageReader: ImageReader? = null
+    private var mediaRecorder: MediaRecorder? = null
+    private var recordingFile: File? = null
     private var deviceInfo: DeviceInfo? = null
     private var opening = false
     private var zoom = 1f
 
     var onStatus: ((String) -> Unit)? = null
     var onPhotoSaved: ((ByteArray) -> Unit)? = null
+    var onVideoSaved: ((File) -> Unit)? = null
 
     fun inspectBackCamera(): DeviceInfo {
         val id = manager.cameraIdList.firstOrNull {
@@ -64,6 +70,11 @@ class Camera2Controller(private val context: Context) {
         val jpeg = map.getOutputSizes(ImageFormat.JPEG)
             ?.maxByOrNull { it.width.toLong() * it.height }
             ?: error("Camera $id has no JPEG output size")
+        val videoSizes = map.getOutputSizes(MediaRecorder::class.java)?.toList().orEmpty()
+        val video = videoSizes.filter { it.width <= 1920 && it.height <= 1080 }
+            .maxByOrNull { it.width.toLong() * it.height }
+            ?: videoSizes.maxByOrNull { it.width.toLong() * it.height }
+            ?: error("Camera $id has no MediaRecorder output size")
         val previewSizes = map.getOutputSizes(SurfaceHolder::class.java)?.toList().orEmpty()
         val preview = previewSizes
             .filter { it.width <= 1920 && it.height <= 1440 }
@@ -91,6 +102,7 @@ class Camera2Controller(private val context: Context) {
             zoomRatioSupported = range != null,
             previewSize = preview,
             jpegSize = jpeg,
+            videoSize = video,
             physicalLenses = lenses,
             burstSupported = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BURST_CAPTURE),
             rawSupported = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
@@ -279,6 +291,99 @@ class Camera2Controller(private val context: Context) {
         }
     }
 
+    fun startVideoRecording(): Boolean {
+        if (mediaRecorder != null) return false
+        val camera = device ?: run { onStatus?.invoke("Camera is not ready"); return false }
+        val preview = previewSurface ?: run { onStatus?.invoke("Preview surface unavailable"); return false }
+        val info = deviceInfo ?: run { onStatus?.invoke("Camera information unavailable"); return false }
+        val output = File(context.cacheDir, "ofxcam_video_${System.currentTimeMillis()}.mp4")
+        val recorder = try {
+            MediaRecorder().apply {
+                setVideoSource(MediaRecorder.VideoSource.SURFACE)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+                setVideoSize(info.videoSize.width, info.videoSize.height)
+                setVideoFrameRate(30)
+                setVideoEncodingBitRate(8_000_000)
+                setOrientationHint(jpegOrientation())
+                setOutputFile(output.absolutePath)
+                prepare()
+            }
+        } catch (error: Exception) {
+            output.delete()
+            onStatus?.invoke("Video setup failed: ${error.message}")
+            return false
+        }
+        mediaRecorder = recorder
+        recordingFile = output
+        try {
+            camera.createCaptureSession(listOf(preview, recorder.surface), object : CameraCaptureSession.StateCallback() {
+                override fun onConfigured(configured: CameraCaptureSession) {
+                    session = configured
+                    try {
+                        val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                            addTarget(preview)
+                            addTarget(recorder.surface)
+                            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                            set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                            applyZoom(this, zoom)
+                        }
+                        configured.setRepeatingRequest(request.build(), null, handler)
+                        recorder.start()
+                        onStatus?.invoke("Recording video…")
+                    } catch (error: Exception) {
+                        onStatus?.invoke("Video recording could not start: ${error.message}")
+                        runCatching { recorder.reset() }
+                        recorder.release()
+                        mediaRecorder = null
+                        recordingFile = null
+                        output.delete()
+                        createPreviewSession()
+                    }
+                }
+
+                override fun onConfigureFailed(failed: CameraCaptureSession) {
+                    onStatus?.invoke("Video session configuration failed")
+                    recorder.release()
+                    mediaRecorder = null
+                    recordingFile = null
+                    output.delete()
+                    createPreviewSession()
+                }
+            }, handler)
+        } catch (error: Exception) {
+            recorder.release()
+            mediaRecorder = null
+            recordingFile = null
+            output.delete()
+            onStatus?.invoke("Video session failed: ${error.message}")
+            createPreviewSession()
+            return false
+        }
+        return true
+    }
+
+    fun stopVideoRecording() {
+        val recorder = mediaRecorder ?: return
+        val output = recordingFile
+        runCatching { session?.stopRepeating() }
+        val saved = runCatching { recorder.stop() }.isSuccess
+        runCatching { recorder.reset() }
+        runCatching { recorder.release() }
+        mediaRecorder = null
+        recordingFile = null
+        runCatching { session?.close() }
+        session = null
+        if (saved && output != null && output.exists() && output.length() > 0L) {
+            onVideoSaved?.invoke(output)
+            onStatus?.invoke("Video saved")
+        } else {
+            output?.delete()
+            onStatus?.invoke("Recording was too short or could not be saved")
+        }
+        createPreviewSession()
+    }
+
     private fun jpegOrientation(): Int {
         val cameraId = deviceInfo?.logicalCameraId ?: return 0
         val sensor = manager.getCameraCharacteristics(cameraId)
@@ -302,6 +407,14 @@ class Camera2Controller(private val context: Context) {
     }
 
     fun stop() {
+        mediaRecorder?.let { recorder ->
+            runCatching { recorder.stop() }
+            runCatching { recorder.reset() }
+            runCatching { recorder.release() }
+        }
+        mediaRecorder = null
+        recordingFile?.delete()
+        recordingFile = null
         runCatching { session?.stopRepeating() }
         runCatching { session?.close() }
         session = null
