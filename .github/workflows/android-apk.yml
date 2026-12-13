@@ -1,8 +1,13 @@
-name: Build ofxcam Android APK
+name: ofxcam Android CI
 
 on:
   push:
     branches: [ main ]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+      - "README.md"
+  pull_request:
     paths:
       - "android/**"
       - ".github/workflows/android-apk.yml"
@@ -14,8 +19,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ofxcam-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  verify:
+    name: Build, lint and unit tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -32,8 +42,20 @@ jobs:
         with:
           gradle-version: "8.13"
 
+      - name: Run Android Lint
+        run: gradle --no-daemon -p android :app:lintDebug
+
+      - name: Run unit tests
+        run: gradle --no-daemon -p android :app:testDebugUnitTest
+
       - name: Build debug APK
         run: gradle --no-daemon -p android :app:assembleDebug
+
+      - name: Verify APK package and output
+        run: |
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest min-sdk android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -42,3 +64,15 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ofxcam-ci-diagnostics
+          path: |
+            android/app/build/reports/lint-results-debug.html
+            android/app/build/reports/tests/testDebugUnitTest/
+            android/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
