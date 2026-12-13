@@ -32,7 +32,21 @@ if "launchOfxcamLiveZoom" not in src:
     marker = "    @Override\n    public boolean onCreateOptionsMenu(Menu menu) {"
     method = """    /** Open live zoom trajectory controls; animation runs on the camera preview. */
     public void launchOfxcamLiveZoom(android.view.MenuItem item) {
-        OfxcamLiveZoom.show(this, preview);
+        openOfxcam();
+    }
+
+    /** XML onClick handler for the camera-screen FX shortcut. */
+    public void launchOfxcamLiveZoomView(android.view.View view) {
+        openOfxcam();
+    }
+
+    private void openOfxcam() {
+        try {
+            OfxcamLiveZoom.show(this, preview);
+        } catch (Exception ex) {
+            android.util.Log.e("ofxcam", "Unable to open ofx controls", ex);
+            android.widget.Toast.makeText(this, "ofx could not open: " + ex.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
 """
@@ -103,7 +117,7 @@ if "action_ofxcam_live_zoom" not in menu_text:
         android:orderInCategory="89"
         android:onClick="launchOfxcamLiveZoom"
         app:showAsAction="never"
-        android:title="ofxcam Live Zoom" />
+        android:title="ofx" />
 '''
     menu_text = menu_text.replace("</menu>", item + "\n</menu>")
 menu.write_text(menu_text, encoding="utf-8")
@@ -127,7 +141,7 @@ if 'android:id="@+id/ofxcam_live_zoom"' not in layout_text:
         android:contentDescription="ofxcam Live Zoom"
         android:background="@drawable/circle_background"
         android:backgroundTint="@color/icons_background_tint"
-        android:onClick="launchOfxcamLiveZoom" />
+        android:onClick="launchOfxcamLiveZoomView" />
 
 '''
     if anchor not in layout_text:
