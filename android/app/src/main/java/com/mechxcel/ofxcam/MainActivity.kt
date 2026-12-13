@@ -315,10 +315,13 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
     onOpenGallery: () -> Unit
 ) {
     var recording by remember { mutableStateOf(false) }
+    var autoZoomEnabled by remember { mutableStateOf(true) }
+    var zoomTarget by remember { mutableFloatStateOf(6f) }
+    var zoomDuration by remember { mutableFloatStateOf(5f) }
     LaunchedEffect(status) {
         if (status.contains("failed", ignoreCase = true) || status.contains("could not start", ignoreCase = true)) recording = false
-        if (status.startsWith("Recording video")) recording = true
-        if (status == "Video saved") recording = false
+        if (status.startsWith("Recording")) recording = true
+        if (status == "Video saved" || status.startsWith("Recording was")) recording = false
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -337,6 +340,30 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf(.5f, 1f, 3f, 6f, 9f, 18f).forEach { z ->
                 TextButton(onClick = { onZoom(z) }) { Text("${z}×", color = if (zoom == z) Mint else Color.White) }
+            }
+        }
+        if (mode == "VIDEO") {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = autoZoomEnabled, onCheckedChange = { autoZoomEnabled = it }, enabled = !recording)
+                        Column(Modifier.weight(1f)) {
+                            Text("Automatic smooth zoom-in", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Record, zoom smoothly, then auto-stop", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (autoZoomEnabled) {
+                        Text("Zoom target · ${"%.1f".format(zoomTarget)}×", color = Mint)
+                        Slider(
+                            value = zoomTarget.coerceAtLeast((zoom + 0.2f).coerceAtMost(18f)),
+                            onValueChange = { zoomTarget = it },
+                            valueRange = (zoom + 0.2f).coerceAtMost(18f)..18f,
+                            enabled = !recording && zoom < 17.8f
+                        )
+                        Text("Zoom duration · ${zoomDuration.roundToInt()} seconds", color = Mint)
+                        Slider(value = zoomDuration, onValueChange = { zoomDuration = it }, valueRange = 2f..12f, enabled = !recording)
+                    }
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -359,7 +386,11 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                         controller.stopVideoRecording()
                         recording = false
                     } else {
-                        recording = controller.startVideoRecording(includeAudio = audioPermissionGranted)
+                        recording = controller.startVideoRecording(
+                            includeAudio = audioPermissionGranted,
+                            autoZoomTarget = if (autoZoomEnabled) maxOf(zoomTarget, zoom + 0.2f) else null,
+                            autoZoomDurationMs = (zoomDuration * 1000).toLong()
+                        )
                     }
                 }
             }) {
@@ -372,7 +403,14 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
         }
         Text(status, color = Mint, style = MaterialTheme.typography.bodySmall, maxLines = 2)
         if (mode == "VIDEO") {
-            Text(if (recording) "● REC  ·  Tap the red button to stop" else "Video · tap the shutter to record", color = if (recording) Color.Red else Color.Gray, style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (recording && autoZoomEnabled) "● REC · Smooth zoom-in running · auto-stop at target"
+                else if (recording) "● REC · Tap the red button to stop"
+                else if (autoZoomEnabled) "Tap the red shutter · automatic zoom-in starts"
+                else "Tap the red shutter to record normal video",
+                color = if (recording) Color.Red else Color.Gray,
+                style = MaterialTheme.typography.bodySmall
+            )
             if (!audioPermissionGranted) {
                 Text("Video will be silent without microphone access.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = onRequestPermission) { Text("Enable microphone") }
