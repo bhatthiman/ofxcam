@@ -492,8 +492,7 @@ if "auto_zoom_renderer" not in c2:
     if "reuse Auto Zoom renderer for video recorder" not in c2:
         reuse_anchor = """        createCaptureSession(true, null, null, video_recorder, want_photo_video_recording);"""
         reuse_replacement = """        // reuse Auto Zoom renderer for video recorder when preview is already on GLES
-        if( auto_zoom_renderer != null && auto_zoom_camera_surface != null && captureSession != null &&
-                true ) {
+        if( auto_zoom_renderer != null && auto_zoom_camera_surface != null && captureSession != null ) {
             auto_zoom_renderer.attachEncoderSurface(video_recorder_surface);
             previewBuilder.addTarget(auto_zoom_camera_surface);
             setRepeatingRequest();
