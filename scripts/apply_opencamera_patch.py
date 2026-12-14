@@ -10,6 +10,9 @@ menu = root / "app/src/main/res/menu/main.xml"
 source_live_zoom = Path("patches/opencamera/OfxcamLiveZoom.java")
 live_zoom = root / "app/src/main/java/net/sourceforge/opencamera/OfxcamLiveZoom.java"
 live_zoom.write_text(source_live_zoom.read_text(encoding="utf-8"), encoding="utf-8")
+source_crop_geometry = Path("patches/opencamera/OfxcamCropGeometry.java")
+crop_geometry = root / "app/src/main/java/net/sourceforge/opencamera/OfxcamCropGeometry.java"
+crop_geometry.write_text(source_crop_geometry.read_text(encoding="utf-8"), encoding="utf-8")
 
 src = main.read_text(encoding="utf-8")
 if "launchAutoZoom" not in src:
