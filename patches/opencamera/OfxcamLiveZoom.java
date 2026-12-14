@@ -87,7 +87,7 @@ public final class OfxcamLiveZoom {
             try {
                 float a = parse(from), b = parse(to), seconds = parse(duration), hold = parse(pause);
                 int count = Integer.parseInt(cycles.getText().toString().trim());
-                if (!isFinite(a) || !isFinite(b) || !isFinite(seconds) || !isFinite(hold))
+                if (!isFinite(a) || !isFinite(b) || !isFinite(seconds) || !isFinite(hold)
                         || a <= 0f || b <= 0f || seconds < 0.2f || seconds > 120f
                         || hold < 0f || hold > 30f || count < 1 || count > 5)
                     throw new IllegalArgumentException("Check zoom values, duration, pause and cycle count (1–5).");
