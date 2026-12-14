@@ -255,8 +255,10 @@ if "auto_zoom_renderer" not in c2:
             if( thisError < error ) { error = thisError; nearest = i; }
         }
         float clampedHardware = zoom_ratios.get(nearest) / 100.0f;
-        if( auto_zoom_current_hardware_zoom < 0.0f ||
-                Math.abs(clampedHardware - auto_zoom_current_hardware_zoom) > 0.001f ) {
+        float trackedHardware = auto_zoom_current_hardware_zoom;
+        if( current_zoom_value >= 0 && current_zoom_value < zoom_ratios.size() )
+            trackedHardware = zoom_ratios.get(current_zoom_value) / 100.0f;
+        if( trackedHardware < 0.0f || Math.abs(clampedHardware - trackedHardware) > 0.001f ) {
             setZoom(nearest, clampedHardware);
             auto_zoom_current_hardware_zoom = clampedHardware;
         }
