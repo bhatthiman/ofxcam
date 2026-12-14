@@ -102,6 +102,159 @@ if "setAutoZoomRenderer" not in controller_text:
         raise SystemExit("Could not locate CameraController video recorder hooks")
     controller.write_text(controller_text.replace(anchor, methods + anchor, 1), encoding="utf-8")
 
+# Camera2 uses an intermediate SurfaceTexture/GLES stage when saved Auto Zoom
+# settings are present. Camera1 inherits the no-op hooks above.
+camera2 = root / "app/src/main/java/net/sourceforge/opencamera/cameracontroller/CameraController2.java"
+c2 = camera2.read_text(encoding="utf-8")
+if "auto_zoom_renderer" not in c2:
+    field_anchor = "    private Surface video_recorder_surface;"
+    fields = """    private Surface video_recorder_surface;
+    private boolean auto_zoom_renderer_requested;
+    private int auto_zoom_output_width, auto_zoom_output_height;
+    private OfxcamVideoRenderer auto_zoom_renderer;
+    private Surface auto_zoom_camera_surface;"""
+    if field_anchor not in c2:
+        raise SystemExit("Could not locate CameraController2 video surface field")
+    c2 = c2.replace(field_anchor, fields, 1)
+
+    method_anchor = "    @Override\n    public void initVideoRecorderPrePrepare(MediaRecorder video_recorder) {"
+    methods = """    @Override
+    public void setAutoZoomRenderer(boolean enabled, int outputWidth, int outputHeight) {
+        auto_zoom_renderer_requested = enabled && outputWidth > 0 && outputHeight > 0;
+        auto_zoom_output_width = outputWidth;
+        auto_zoom_output_height = outputHeight;
+        // Start from the logical camera's native 1x view; the GLES stage owns
+        // the progressive crop trajectory for this recording.
+        if( auto_zoom_renderer_requested && zoom_value_1x >= 0 )
+            setZoom(zoom_value_1x, 1.0f);
+    }
+
+    @Override
+    public boolean setAutoZoomCropRatio(float ratio) {
+        if( auto_zoom_renderer == null )
+            return false;
+        auto_zoom_renderer.setZoom(ratio);
+        return true;
+    }
+
+    private void releaseAutoZoomRenderer() {
+        if( auto_zoom_renderer != null ) {
+            auto_zoom_renderer.release();
+            auto_zoom_renderer = null;
+        }
+        auto_zoom_camera_surface = null;
+    }
+
+"""
+    if method_anchor not in c2:
+        raise SystemExit("Could not locate CameraController2 video initialization methods")
+    c2 = c2.replace(method_anchor, methods + method_anchor, 1)
+
+    close_anchor = "        closeCaptureSession();"
+    c2 = c2.replace(close_anchor, close_anchor + """
+        if( video_recorder == null )
+            releaseAutoZoomRenderer();""", 1)
+
+    renderer_anchor = """            class MyStateCallback extends CameraCaptureSession.StateCallback {"""
+    renderer_setup = """            if( video_recorder != null && auto_zoom_renderer_requested &&
+                    !want_video_high_speed && cameraIdSPhysical == null &&
+                    sessionType != SessionType.SESSIONTYPE_EXTENSION &&
+                    surface_texture != null && video_recorder_surface != null ) {
+                try {
+                    android.hardware.camera2.params.StreamConfigurationMap streamMap =
+                            characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                    android.util.Size[] textureSizes = streamMap != null ?
+                            streamMap.getOutputSizes(SurfaceTexture.class) : null;
+                    android.util.Size sourceSize = null;
+                    long largestArea = -1;
+                    if( textureSizes != null ) {
+                        for(android.util.Size size : textureSizes) {
+                            if( size.getWidth() <= 4096 && size.getHeight() <= 2160 ) {
+                                long area = (long)size.getWidth() * size.getHeight();
+                                if( area > largestArea ) {
+                                    largestArea = area;
+                                    sourceSize = size;
+                                }
+                            }
+                        }
+                    }
+                    if( sourceSize == null )
+                        sourceSize = new android.util.Size(preview_width, preview_height);
+                    auto_zoom_renderer = new OfxcamVideoRenderer(
+                            surface_texture, video_recorder_surface,
+                            sourceSize.getWidth(), sourceSize.getHeight(),
+                            auto_zoom_output_width, auto_zoom_output_height);
+                    auto_zoom_camera_surface = auto_zoom_renderer.start();
+                }
+                catch(Exception e) {
+                    Log.e(TAG, "Unable to start Auto Zoom crop renderer; falling back to camera zoom", e);
+                    releaseAutoZoomRenderer();
+                }
+            }
+
+"""
+    if renderer_anchor not in c2:
+        raise SystemExit("Could not locate Camera2 capture-session callback")
+    c2 = c2.replace(renderer_anchor, renderer_setup + renderer_anchor, 1)
+
+    c2 = c2.replace(
+        "previewBuilder.addTarget(surface_texture);",
+        "previewBuilder.addTarget(auto_zoom_camera_surface != null ? auto_zoom_camera_surface : surface_texture);",
+        1
+    )
+    c2 = c2.replace(
+        "if( video_recorder != null ) {\n                            if( MyDebug.LOG ) {\n                                Log.d(TAG, \"add video recorder surface to previewBuilder: \" + video_recorder_surface);\n                            }\n                            previewBuilder.addTarget(video_recorder_surface);\n                        }",
+        "if( video_recorder != null && auto_zoom_camera_surface == null ) {\n                            if( MyDebug.LOG ) {\n                                Log.d(TAG, \"add video recorder surface to previewBuilder: \" + video_recorder_surface);\n                            }\n                            previewBuilder.addTarget(video_recorder_surface);\n                        }",
+        1
+    )
+
+    c2 = c2.replace(
+        "preview_surface = getPreviewSurface();",
+        "preview_surface = auto_zoom_camera_surface != null ? auto_zoom_camera_surface : getPreviewSurface();",
+        1
+    )
+    c2 = c2.replace(
+        """                if( video_recorder != null ) {
+                    if( supports_photo_video_recording && !want_video_high_speed && want_photo_video_recording ) {
+                        surfaces = Arrays.asList(preview_surface, video_recorder_surface, imageReader.getSurface());
+                    }
+                    else {
+                        surfaces = Arrays.asList(preview_surface, video_recorder_surface);
+                    }
+                    // n.b., raw not supported for photo snapshots while video recording
+                }""",
+        """                if( video_recorder != null ) {
+                    if( auto_zoom_camera_surface != null ) {
+                        if( supports_photo_video_recording && !want_video_high_speed && want_photo_video_recording )
+                            surfaces = Arrays.asList(preview_surface, imageReader.getSurface());
+                        else
+                            surfaces = Collections.singletonList(preview_surface);
+                    }
+                    else if( supports_photo_video_recording && !want_video_high_speed && want_photo_video_recording ) {
+                        surfaces = Arrays.asList(preview_surface, video_recorder_surface, imageReader.getSurface());
+                    }
+                    else {
+                        surfaces = Arrays.asList(preview_surface, video_recorder_surface);
+                    }
+                    // n.b., raw not supported for photo snapshots while video recording
+                }""",
+        1
+    )
+
+    reconnect_anchor = """    public void reconnect(boolean restart_preview) throws CameraControllerException {
+        if( MyDebug.LOG )"""
+    if reconnect_anchor in c2:
+        c2 = c2.replace(reconnect_anchor, """    public void reconnect(boolean restart_preview) throws CameraControllerException {
+        releaseAutoZoomRenderer();
+        if( MyDebug.LOG )""", 1)
+    release_anchor = """    public void release() {
+        if( MyDebug.LOG )"""
+    if release_anchor in c2:
+        c2 = c2.replace(release_anchor, """    public void release() {
+        releaseAutoZoomRenderer();
+        if( MyDebug.LOG )""", 1)
+    camera2.write_text(c2, encoding="utf-8")
+
 menu_text = menu.read_text(encoding="utf-8")
 if "action_auto_zoom" not in menu_text:
     item = """
