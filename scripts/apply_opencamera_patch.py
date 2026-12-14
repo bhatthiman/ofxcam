@@ -149,7 +149,7 @@ if "auto_zoom_renderer" not in c2:
     private Surface auto_zoom_camera_surface;
     private final ArrayList<Float> auto_zoom_optical_stages = new ArrayList<>();"""
     if "import net.sourceforge.opencamera.OfxcamVideoRenderer;" not in c2:
-        c2 = c2.replace("package net.sourceforge.opencamera.cameracontroller;", "package net.sourceforge.opencamera.cameracontroller;\\n\\nimport net.sourceforge.opencamera.OfxcamVideoRenderer;", 1)
+        c2 = c2.replace("package net.sourceforge.opencamera.cameracontroller;", "package net.sourceforge.opencamera.cameracontroller;\n\nimport net.sourceforge.opencamera.OfxcamVideoRenderer;", 1)
     if field_anchor not in c2:
         raise SystemExit("Could not locate CameraController2 video surface field")
     c2 = c2.replace(field_anchor, fields, 1)
