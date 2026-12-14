@@ -54,6 +54,8 @@ class Camera2Controller(private val context: Context) {
     private var deviceInfo: DeviceInfo? = null
     private var opening = false
     private var zoom = 1f
+    private var recordRequest: CaptureRequest.Builder? = null
+    private var zoomRamp: Runnable? = null
 
     var onStatus: ((String) -> Unit)? = null
     var onPhotoSaved: ((ByteArray) -> Unit)? = null
@@ -388,42 +390,76 @@ class Camera2Controller(private val context: Context) {
         return true
     }
 
-    private fun startSmoothZoom(target: Float, durationMs: Long) {
-        val cameraHandler = handler ?: return
-        val startZoom = zoom
-        val maxZoom = (deviceInfo?.zoomMax ?: 18f).coerceAtMost(18f)
-        val endZoom = target.coerceIn(startZoom, maxZoom)
-        if (endZoom <= startZoom + 0.01f || durationMs <= 0L) {
-            onStatus?.invoke("Invalid automatic zoom target")
-            stopVideoRecording()
-            return
+    /** Start a zoom move while recording. Completing/stopping the move never stops recording. */
+    fun startAutoZoom(
+        target: Float,
+        durationMs: Long = 5_000L,
+        curve: ZoomCurve = ZoomCurve.LINEAR,
+        pauseAtEndMs: Long = 300L,
+        reverse: Boolean = false,
+        cycles: Int = 1
+    ): Boolean {
+        val cameraHandler = handler ?: return false
+        if (mediaRecorder == null || recordRequest == null) {
+            onStatus?.invoke("Start video recording before Auto Zoom")
+            return false
         }
-        val startTime = android.os.SystemClock.elapsedRealtime()
+        val info = deviceInfo ?: return false
+        val start = zoom
+        val end = target.coerceIn(info.zoomMin, info.zoomMax.coerceAtMost(18f))
+        if (end <= start + 0.01f) {
+            onStatus?.invoke("Choose an Auto Zoom target above the current zoom")
+            return false
+        }
+        val config = runCatching {
+            ZoomTrajectoryConfig(start, end, durationMs, pauseAtEndMs, reverse, cycles, curve)
+        }.getOrElse {
+            onStatus?.invoke("Invalid Auto Zoom settings: ${it.message}")
+            return false
+        }
+        stopAutoZoom()
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         val task = object : Runnable {
             override fun run() {
-                if (mediaRecorder == null) return
-                val fraction = ((android.os.SystemClock.elapsedRealtime() - startTime).toFloat() / durationMs).coerceIn(0f, 1f)
-                val eased = fraction * fraction * (3f - 2f * fraction)
-                zoom = startZoom + (endZoom - startZoom) * eased
+                if (mediaRecorder == null) {
+                    zoomRamp = null
+                    return
+                }
+                val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+                val value = ZoomTrajectory.valueAt(config, elapsed)
+                if (value == null) {
+                    zoom = if (reverse) start else end
+                    applyZoom(recordRequest ?: return, zoom)
+                    runCatching { session?.setRepeatingRequest(recordRequest!!.build(), null, cameraHandler) }
+                    zoomRamp = null
+                    onStatus?.invoke("Auto Zoom complete · recording continues")
+                    return
+                }
+                zoom = value
                 val request = recordRequest ?: return
                 applyZoom(request, zoom)
                 runCatching { session?.setRepeatingRequest(request.build(), null, cameraHandler) }
-                    .onFailure { onStatus?.invoke("Smooth zoom failed: ${it.message}") }
-                if (fraction < 1f) cameraHandler.postDelayed(this, 33L)
-                else {
-                    zoom = endZoom
-                    zoomRamp = null
-                    stopVideoRecording()
-                }
+                    .onFailure {
+                        onStatus?.invoke("Auto Zoom update failed: ${it.message}")
+                        stopAutoZoom()
+                    }
+                if (zoomRamp != null) cameraHandler.postDelayed(this, 16L)
             }
         }
         zoomRamp = task
+        onStatus?.invoke("Auto Zoom running")
         cameraHandler.post(task)
+        return true
+    }
+
+    /** Stop only the zoom animation; keep the current framing and video recording. */
+    fun stopAutoZoom() {
+        zoomRamp?.let { handler?.removeCallbacks(it) }
+        zoomRamp = null
     }
 
     fun stopVideoRecording() {
-        zoomRamp?.let { handler?.removeCallbacks(it) }
-        zoomRamp = null
+        stopAutoZoom()
         recordRequest = null
         val recorder = mediaRecorder ?: return
         val output = recordingFile
