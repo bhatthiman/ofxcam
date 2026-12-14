@@ -23,8 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class GpuZoomRenderer(
     private val previewSurface: Surface,
-    private val sourceWidth: Int,
-    private val sourceHeight: Int,
+    sourceWidth: Int,
+    sourceHeight: Int,
     private val outputWidth: Int,
     private val outputHeight: Int
 ) {
@@ -44,6 +44,8 @@ class GpuZoomRenderer(
     private var textureMatrixLocation = -1
     private var cropLocation = -1
     private var samplerLocation = -1
+    @Volatile private var sourceWidth = sourceWidth
+    @Volatile private var sourceHeight = sourceHeight
     private var zoom = 1f
     private var framePending = AtomicBoolean(false)
     private var released = false
@@ -88,6 +90,26 @@ class GpuZoomRenderer(
         if (value.isFinite() && value >= 1f) {
             renderHandler.post { zoom = value }
         }
+    }
+
+    /** Reconfigure the camera buffer size between preview and video sessions. */
+    fun setSourceSize(width: Int, height: Int) {
+        require(width > 0 && height > 0)
+        val latch = CountDownLatch(1)
+        var failure: Throwable? = null
+        renderHandler.post {
+            try {
+                cameraTexture?.setDefaultBufferSize(width, height)
+                sourceWidth = width
+                sourceHeight = height
+            } catch (error: Throwable) {
+                failure = error
+            } finally {
+                latch.countDown()
+            }
+        }
+        check(latch.await(3, TimeUnit.SECONDS)) { "Timed out changing camera buffer size" }
+        failure?.let { throw IllegalStateException("Unable to change camera buffer size", it) }
     }
 
     /** Attach the prepared MediaRecorder surface; subsequent camera frames are also encoded. */
@@ -298,7 +320,7 @@ class GpuZoomRenderer(
             }
             latch.await(3, TimeUnit.SECONDS)
         }
-        renderThread.quitSafely()
+        if (renderThread.isAlive) renderThread.quitSafely()
     }
 
     companion object {
