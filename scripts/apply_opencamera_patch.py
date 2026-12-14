@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Apply the minimal Auto Zoom integration to the Open Camera submodule."""
 from pathlib import Path
 
@@ -86,7 +87,7 @@ if 'android:id="@+id/auto_zoom"' not in layout_text:
         android:id="@+id/auto_zoom"
         android:layout_width="@dimen/onscreen_button_size"
         android:layout_height="@dimen/onscreen_button_size"
-        android:text="Auto Zoom"
+        android:text="Auto\\nZoom"
         android:textColor="#FFFFFF"
         android:textStyle="bold"
         android:textSize="11sp"
