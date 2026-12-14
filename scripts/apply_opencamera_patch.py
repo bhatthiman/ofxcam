@@ -108,18 +108,21 @@ if "setAutoZoomRenderer" not in controller_text:
 # submitting frames immediately before MediaRecorder.stop().
 ps = preview.read_text(encoding="utf-8")
 if "camera_controller.startAutoZoomRenderer();" not in ps:
-    if "                local_video_recorder.start();" not in ps:
+    start_anchor = """                local_video_recorder.start();"""
+    start_replacement = """                local_video_recorder.start();
+                camera_controller.startAutoZoomRenderer();"""
+    if start_anchor not in ps:
         raise SystemExit("Could not locate MediaRecorder.start() call")
-    ps = ps.replace("                local_video_recorder.start();", "                local_video_recorder.start();
-                camera_controller.startAutoZoomRenderer();", 1)
+    ps = ps.replace(start_anchor, start_replacement, 1)
 if "camera_controller.stopAutoZoomRenderer();" not in ps:
-    if "                if( MyDebug.LOG )
-                    Log.d(TAG, "about to call video_recorder.stop()");" not in ps:
-        raise SystemExit("Could not locate MediaRecorder.stop() call")
-    ps = ps.replace("                if( MyDebug.LOG )
-                    Log.d(TAG, "about to call video_recorder.stop()");", "                camera_controller.stopAutoZoomRenderer();
+    stop_anchor = """                if( MyDebug.LOG )
+                    Log.d(TAG, "about to call video_recorder.stop()");"""
+    stop_replacement = """                camera_controller.stopAutoZoomRenderer();
                 if( MyDebug.LOG )
-                    Log.d(TAG, "about to call video_recorder.stop()");", 1)
+                    Log.d(TAG, "about to call video_recorder.stop()");"""
+    if stop_anchor not in ps:
+        raise SystemExit("Could not locate MediaRecorder.stop() call")
+    ps = ps.replace(stop_anchor, stop_replacement, 1)
 preview.write_text(ps, encoding="utf-8")
 
 # Camera2 uses an intermediate SurfaceTexture/GLES stage when saved Auto Zoom
