@@ -340,31 +340,20 @@ if "auto_zoom_renderer" not in c2:
                     cameraIdSPhysical == null && sessionType != SessionType.SESSIONTYPE_EXTENSION &&
                     surface_texture != null && video_recorder_surface != null ) {
                 try {
-                    android.hardware.camera2.params.StreamConfigurationMap streamMap =
-                            characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-                    android.util.Size[] textureSizes = streamMap != null ?
-                            streamMap.getOutputSizes(SurfaceTexture.class) : null;
-                    android.util.Size sourceSize = null;
-                    long largestArea = -1;
-                    long requiredFrameDuration = 1000000000L / Math.max(1, auto_zoom_target_fps);
-                    if( textureSizes != null ) {
-                        for(android.util.Size size : textureSizes) {
-                            if( size.getWidth() <= 4096 && size.getHeight() <= 2160 ) {
-                                long frameDuration = streamMap.getOutputMinFrameDuration(SurfaceTexture.class, size);
-                                if( frameDuration > 0 && frameDuration > requiredFrameDuration )
-                                    continue;
-                                long area = (long)size.getWidth() * size.getHeight();
-                                if( area > largestArea ) {
-                                    largestArea = area;
-                                    sourceSize = size;
-                                }
-                            }
-                        }
-                        // If no stream meets the requested frame cadence, use the
-                        // largest advertised texture stream rather than failing video.
-                        if( sourceSize == null ) {
+                    if( auto_zoom_renderer == null ) {
+                        android.hardware.camera2.params.StreamConfigurationMap streamMap =
+                                characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                        android.util.Size[] textureSizes = streamMap != null ?
+                                streamMap.getOutputSizes(SurfaceTexture.class) : null;
+                        android.util.Size sourceSize = null;
+                        long largestArea = -1;
+                        long requiredFrameDuration = 1000000000L / Math.max(1, auto_zoom_target_fps);
+                        if( textureSizes != null ) {
                             for(android.util.Size size : textureSizes) {
                                 if( size.getWidth() <= 4096 && size.getHeight() <= 2160 ) {
+                                    long frameDuration = streamMap.getOutputMinFrameDuration(SurfaceTexture.class, size);
+                                    if( frameDuration > 0 && frameDuration > requiredFrameDuration )
+                                        continue;
                                     long area = (long)size.getWidth() * size.getHeight();
                                     if( area > largestArea ) {
                                         largestArea = area;
@@ -372,18 +361,30 @@ if "auto_zoom_renderer" not in c2:
                                     }
                                 }
                             }
+                            if( sourceSize == null ) {
+                                for(android.util.Size size : textureSizes) {
+                                    if( size.getWidth() <= 4096 && size.getHeight() <= 2160 ) {
+                                        long area = (long)size.getWidth() * size.getHeight();
+                                        if( area > largestArea ) {
+                                            largestArea = area;
+                                            sourceSize = size;
+                                        }
+                                    }
+                                }
+                            }
                         }
+                        if( sourceSize == null )
+                            sourceSize = new android.util.Size(preview_width, preview_height);
+                        auto_zoom_renderer = new OfxcamVideoRenderer(
+                                surface_texture,
+                                sourceSize.getWidth(), sourceSize.getHeight(),
+                                auto_zoom_output_width, auto_zoom_output_height);
+                        auto_zoom_camera_surface = auto_zoom_renderer.start();
                     }
-                    if( sourceSize == null )
-                        sourceSize = new android.util.Size(preview_width, preview_height);
-                    auto_zoom_renderer = new OfxcamVideoRenderer(
-                            surface_texture, video_recorder_surface,
-                            sourceSize.getWidth(), sourceSize.getHeight(),
-                            auto_zoom_output_width, auto_zoom_output_height);
-                    auto_zoom_camera_surface = auto_zoom_renderer.start();
+                    auto_zoom_renderer.attachEncoderSurface(video_recorder_surface);
                 }
                 catch(Exception e) {
-                    Log.e(TAG, "Unable to start Auto Zoom crop renderer; falling back to camera zoom", e);
+                    Log.e(TAG, "Unable to attach Auto Zoom crop renderer; falling back to camera zoom", e);
                     releaseAutoZoomRenderer();
                 }
             }
