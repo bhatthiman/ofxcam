@@ -594,8 +594,10 @@ class Camera2Controller(private val context: Context) {
         runCatching { imageReader?.close() }
         imageReader = null
         previewRequest = null
-        previewSurface?.let { surface -> runCatching { surface.release() } }
+        gpuRenderer?.release()
+        gpuRenderer = null
         previewSurface = null
+        displaySurface = null
         opening = false
         thread?.quitSafely()
         runCatching { thread?.join(500) }
