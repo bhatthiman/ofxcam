@@ -265,8 +265,8 @@ if "auto_zoom_renderer" not in c2:
 
     renderer_anchor = """            class MyStateCallback extends CameraCaptureSession.StateCallback {"""
     renderer_setup = """            if( video_recorder != null && auto_zoom_renderer_requested &&
-                    !want_video_high_speed && cameraIdSPhysical == null &&
-                    sessionType != SessionType.SESSIONTYPE_EXTENSION &&
+                    !want_video_high_speed && !want_photo_video_recording &&
+                    cameraIdSPhysical == null && sessionType != SessionType.SESSIONTYPE_EXTENSION &&
                     surface_texture != null && video_recorder_surface != null ) {
                 try {
                     android.hardware.camera2.params.StreamConfigurationMap streamMap =
@@ -352,15 +352,24 @@ if "auto_zoom_renderer" not in c2:
     reconnect_anchor = """    public void reconnect(boolean restart_preview) throws CameraControllerException {
         if( MyDebug.LOG )"""
     if reconnect_anchor in c2:
-        c2 = c2.replace(reconnect_anchor, """    public void reconnect(boolean restart_preview) throws CameraControllerException {
-        releaseAutoZoomRenderer();
-        if( MyDebug.LOG )""", 1)
+        c2 = c2.replace(reconnect_anchor, reconnect_anchor, 1)
+        reconnect_body = """        if( restart_preview ) {
+            // important to only call createPreviewRequest()"""
+        c2 = c2.replace(reconnect_body, """        if( restart_preview ) {
+            // important to only call createPreviewRequest()""", 1)
+        reconnect_end = """            createCaptureSession(true, null, null, null, false);
+            /*if( MyDebug.LOG )"""
+        c2 = c2.replace(reconnect_end, """            createCaptureSession(true, null, null, null, false);
+            /*if( MyDebug.LOG )""", 1)
     release_anchor = """    public void release() {
         if( MyDebug.LOG )"""
     if release_anchor in c2:
-        c2 = c2.replace(release_anchor, """    public void release() {
+        c2 = c2.replace(release_anchor, release_anchor, 1)
+        release_close = """        closeCaptureSession();
+        CameraDevice camera_to_close = this.camera;"""
+        c2 = c2.replace(release_close, """        closeCaptureSession();
         releaseAutoZoomRenderer();
-        if( MyDebug.LOG )""", 1)
+        CameraDevice camera_to_close = this.camera;""", 1)
     camera2.write_text(c2, encoding="utf-8")
 
 menu_text = menu.read_text(encoding="utf-8")
