@@ -96,11 +96,31 @@ if "setAutoZoomRenderer" not in controller_text:
     public void setAutoZoomRenderer(boolean enabled, int outputWidth, int outputHeight) {}
     /** Set the residual crop magnification; false means use the regular camera zoom API. */
     public boolean setAutoZoomCropRatio(float ratio) { return false; }
+    public void startAutoZoomRenderer() {}
+    public void stopAutoZoomRenderer() {}
 
 """
     if anchor not in controller_text:
         raise SystemExit("Could not locate CameraController video recorder hooks")
     controller.write_text(controller_text.replace(anchor, methods + anchor, 1), encoding="utf-8")
+
+# Toggle the encoder EGL target only after MediaRecorder.start(), and stop
+# submitting frames immediately before MediaRecorder.stop().
+ps = preview.read_text(encoding="utf-8")
+if "camera_controller.startAutoZoomRenderer();" not in ps:
+    if "                local_video_recorder.start();" not in ps:
+        raise SystemExit("Could not locate MediaRecorder.start() call")
+    ps = ps.replace("                local_video_recorder.start();", "                local_video_recorder.start();
+                camera_controller.startAutoZoomRenderer();", 1)
+if "camera_controller.stopAutoZoomRenderer();" not in ps:
+    if "                if( MyDebug.LOG )
+                    Log.d(TAG, "about to call video_recorder.stop()");" not in ps:
+        raise SystemExit("Could not locate MediaRecorder.stop() call")
+    ps = ps.replace("                if( MyDebug.LOG )
+                    Log.d(TAG, "about to call video_recorder.stop()");", "                camera_controller.stopAutoZoomRenderer();
+                if( MyDebug.LOG )
+                    Log.d(TAG, "about to call video_recorder.stop()");", 1)
+preview.write_text(ps, encoding="utf-8")
 
 # Camera2 uses an intermediate SurfaceTexture/GLES stage when saved Auto Zoom
 # settings are present. Camera1 inherits the no-op hooks above.
@@ -176,6 +196,18 @@ if "auto_zoom_renderer" not in c2:
             Log.w(TAG, "Unable to derive optical lens stages; using digital crop", e);
             auto_zoom_optical_stages.clear();
         }
+    }
+
+    @Override
+    public void startAutoZoomRenderer() {
+        if( auto_zoom_renderer != null )
+            auto_zoom_renderer.startEncoder();
+    }
+
+    @Override
+    public void stopAutoZoomRenderer() {
+        if( auto_zoom_renderer != null )
+            auto_zoom_renderer.stopEncoder();
     }
 
     @Override
