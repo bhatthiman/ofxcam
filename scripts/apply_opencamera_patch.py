@@ -475,7 +475,13 @@ if "auto_zoom_renderer" not in c2:
                 auto_zoom_camera_surface != null && captureSession != null ) {
             createPreviewRequest();
             previewBuilder.addTarget(auto_zoom_camera_surface);
-            setRepeatingRequest();
+            try {
+                setRepeatingRequest();
+            }
+            catch(CameraAccessException e) {
+                MyDebug.logStackTrace(TAG, "failed to restart Auto Zoom preview", e);
+                throw new CameraControllerException();
+            }
             return;
         }
         if( MyDebug.LOG )""", 1)
