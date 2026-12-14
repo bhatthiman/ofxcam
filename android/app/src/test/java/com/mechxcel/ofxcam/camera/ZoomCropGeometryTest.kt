@@ -1,6 +1,5 @@
 package com.mechxcel.ofxcam.camera
 
-import android.util.Size
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,7 +7,7 @@ import org.junit.Test
 
 class ZoomCropGeometryTest {
     @Test fun landscapeCropPreservesOutputAspectRatio() {
-        val crop = ZoomCropGeometry.calculate(Size(3840, 2160), Size(1920, 1080), 2f)
+        val crop = ZoomCropGeometry.calculate(PixelSize(3840, 2160), Size(1920, 1080), 2f)
         assertEquals(1920, crop.width)
         assertEquals(1080, crop.height)
         assertEquals(960, crop.left)
