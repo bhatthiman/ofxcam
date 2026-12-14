@@ -118,7 +118,7 @@ preview.write_text(ps, encoding="utf-8")
 ps = preview.read_text(encoding="utf-8")
 if "camera_controller.finishAutoZoomRenderer();" not in ps:
     ps = ps.replace("video_recorder.reset();",
-                    "camera_controller.finishAutoZoomRenderer();\\n                video_recorder.reset();")
+                    "camera_controller.finishAutoZoomRenderer();\n                video_recorder.reset();")
     preview.write_text(ps, encoding="utf-8")
 
 # Toggle the encoder EGL target only after MediaRecorder.start(), and stop
