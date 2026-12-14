@@ -45,6 +45,7 @@ final class OfxcamVideoRenderer {
     private int program;
     private int positionLocation, texCoordLocation, matrixLocation, cropLocation, samplerLocation;
     private volatile float zoom = 1.0f;
+    private volatile boolean encoderEnabled;
     private final AtomicBoolean framePending = new AtomicBoolean(false);
     private volatile boolean released;
 
@@ -94,6 +95,9 @@ final class OfxcamVideoRenderer {
             throw new IllegalStateException("Unable to initialize Auto Zoom renderer", error[0]);
         return inputSurface;
     }
+
+    void startEncoder() { encoderEnabled = true; }
+    void stopEncoder() { encoderEnabled = false; }
 
     void setZoom(float value) {
         if (Float.isFinite(value) && value >= 1.0f)
@@ -173,7 +177,8 @@ final class OfxcamVideoRenderer {
             };
             long timestamp = inputTexture.getTimestamp();
             render(previewEgl, matrix, uv, timestamp, false);
-            render(encoderEgl, matrix, uv, timestamp, true);
+            if( encoderEnabled )
+                render(encoderEgl, matrix, uv, timestamp, true);
         }
         catch (RuntimeException ignored) {
             // Camera shutdown can race a final SurfaceTexture callback.
