@@ -170,6 +170,8 @@ if "auto_zoom_renderer" not in c2:
         auto_zoom_output_width = outputWidth;
         auto_zoom_output_height = outputHeight;
         auto_zoom_target_fps = Math.max(1, targetFps);
+        if( auto_zoom_renderer != null )
+            auto_zoom_renderer.setOutputSize(outputWidth, outputHeight);
         auto_zoom_optical_stages.clear();
         if( auto_zoom_renderer_requested )
             calculateAutoZoomOpticalStages();
