@@ -148,6 +148,24 @@ preview.write_text(ps, encoding="utf-8")
 camera2 = root / "app/src/main/java/net/sourceforge/opencamera/cameracontroller/CameraController2.java"
 c2 = camera2.read_text(encoding="utf-8")
 if "auto_zoom_renderer" not in c2:
+    zoom_method_anchor = """    @Override
+    public void setZoom(int value, float smooth_zoom) {"""
+    zoom_method_replacement = """    @Override
+    public void setZoom(int value, float smooth_zoom) {
+        if( auto_zoom_renderer != null && zoom_ratios != null &&
+                value >= 0 && value < zoom_ratios.size() ) {
+            float requested = smooth_zoom > 0.0f ? smooth_zoom : zoom_ratios.get(value) / 100.0f;
+            setAutoZoomCropRatio(requested);
+            return;
+        }
+        setHardwareZoom(value, smooth_zoom);
+    }
+
+    private void setHardwareZoom(int value, float smooth_zoom) {"""
+    if zoom_method_anchor not in c2:
+        raise SystemExit("Could not locate Camera2 zoom implementation")
+    c2 = c2.replace(zoom_method_anchor, zoom_method_replacement, 1)
+
     field_anchor = "    private Surface video_recorder_surface;"
     fields = """    private Surface video_recorder_surface;
     private boolean auto_zoom_renderer_requested;
@@ -178,7 +196,7 @@ if "auto_zoom_renderer" not in c2:
         if( auto_zoom_renderer_requested )
             calculateAutoZoomOpticalStages();
         if( (auto_zoom_renderer_requested || auto_zoom_renderer != null) && zoom_value_1x >= 0 ) {
-            setZoom(zoom_value_1x, 1.0f);
+            setHardwareZoom(zoom_value_1x, 1.0f);
             auto_zoom_current_hardware_zoom = 1.0f;
         }
     }
@@ -278,7 +296,7 @@ if "auto_zoom_renderer" not in c2:
         if( current_zoom_value >= 0 && current_zoom_value < zoom_ratios.size() )
             trackedHardware = zoom_ratios.get(current_zoom_value) / 100.0f;
         if( trackedHardware < 0.0f || Math.abs(clampedHardware - trackedHardware) > 0.001f ) {
-            setZoom(nearest, clampedHardware);
+            setHardwareZoom(nearest, clampedHardware);
             auto_zoom_current_hardware_zoom = clampedHardware;
         }
         auto_zoom_renderer.setZoom(Math.max(1.0f, ratio / clampedHardware));
