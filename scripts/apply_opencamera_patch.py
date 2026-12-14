@@ -110,7 +110,7 @@ if "import net.sourceforge.opencamera.OfxcamLiveZoom;" not in ps:
     import_anchor = "import net.sourceforge.opencamera.MyDebug;"
     if import_anchor not in ps:
         raise SystemExit("Could not locate Preview imports for Auto Zoom")
-    ps = ps.replace(import_anchor, import_anchor + "\\nimport net.sourceforge.opencamera.OfxcamLiveZoom;", 1)
+    ps = ps.replace(import_anchor, import_anchor + "\nimport net.sourceforge.opencamera.OfxcamLiveZoom;", 1)
 preview.write_text(ps, encoding="utf-8")
 
 # Toggle the encoder EGL target only after MediaRecorder.start(), and stop
