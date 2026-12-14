@@ -29,9 +29,11 @@ data class DeviceInfo(
     val zoomRatioSupported: Boolean,
     val sensorOrientation: Int,
     val previewSize: Size,
+    val videoSourceSize: Size,
     val jpegSize: Size,
     val videoSize: Size,
     val physicalLenses: List<PhysicalLensInfo>,
+    val opticalZoomLevels: List<Float>,
     val burstSupported: Boolean,
     val rawSupported: Boolean
 )
@@ -86,7 +88,12 @@ class Camera2Controller(private val context: Context) {
             .filter { it.width <= 1920 && it.height <= 1440 }
             .maxByOrNull { it.width.toLong() * it.height }
             ?: previewSizes.maxByOrNull { it.width.toLong() * it.height }
-            ?: error("Camera $id has no SurfaceView preview size")
+            ?: error("Camera $id has no SurfaceTexture preview size")
+        val videoSource = previewSizes
+            .filter { it.width <= 3840 && it.height <= 2160 }
+            .maxByOrNull { it.width.toLong() * it.height }
+            ?: previewSizes.maxByOrNull { it.width.toLong() * it.height }
+            ?: error("Camera $id has no high-resolution SurfaceTexture size")
 
         val lenses = characteristics.physicalCameraIds.mapNotNull { physicalId ->
             runCatching {
@@ -99,6 +106,20 @@ class Camera2Controller(private val context: Context) {
                 )
             }.getOrNull()
         }
+        val minFocalPerSensor = lenses
+            .flatMap { lens -> lens.focalLengthsMm.mapNotNull { focal ->
+                if (focal > 0f && lens.sensorWidthMm > 0f) focal / lens.sensorWidthMm else null
+            } }
+            .minOrNull()
+        val opticalLevels = if (minFocalPerSensor != null) {
+            lenses.flatMap { lens ->
+                lens.focalLengthsMm.mapNotNull { focal ->
+                    if (focal > 0f && lens.sensorWidthMm > 0f) {
+                        (focal / lens.sensorWidthMm / minFocalPerSensor * (range?.lower ?: 1f))
+                    } else null
+                }
+            }.distinct().sorted()
+        } else emptyList()
         val capabilities = characteristics
             .get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.toList().orEmpty()
         return DeviceInfo(
@@ -108,9 +129,11 @@ class Camera2Controller(private val context: Context) {
             zoomRatioSupported = range != null,
             sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0,
             previewSize = preview,
+            videoSourceSize = videoSource,
             jpegSize = jpeg,
             videoSize = video,
             physicalLenses = lenses,
+            opticalZoomLevels = opticalLevels,
             burstSupported = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BURST_CAPTURE),
             rawSupported = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
         ).also { deviceInfo = it }
