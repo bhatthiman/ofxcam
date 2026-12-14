@@ -108,19 +108,21 @@ class Camera2Controller(private val context: Context) {
                 )
             }.getOrNull()
         }
-        val minFocalPerSensor = lenses
-            .flatMap { lens -> lens.focalLengthsMm.mapNotNull { focal ->
+        val lensScales = lenses.flatMap { lens ->
+            lens.focalLengthsMm.mapNotNull { focal ->
                 if (focal > 0f && lens.sensorWidthMm > 0f) focal / lens.sensorWidthMm else null
-            } }
-            .minOrNull()
-        val opticalLevels = if (minFocalPerSensor != null) {
-            lenses.flatMap { lens ->
-                lens.focalLengthsMm.mapNotNull { focal ->
-                    if (focal > 0f && lens.sensorWidthMm > 0f) {
-                        (focal / lens.sensorWidthMm / minFocalPerSensor * (range?.lower ?: 1f))
-                    } else null
-                }
-            }.distinct().sorted()
+            }
+        }.sorted()
+        // Camera2 logical zoom is referenced to the main-camera field of view.
+        // If the logical range extends below 1x, treat the widest physical lens
+        // as the ultra-wide end and the next scale as the 1x reference.
+        val referenceLensScale = when {
+            lensScales.isEmpty() -> null
+            (range?.lower ?: 1f) < 1f -> lensScales.last()
+            else -> lensScales.first()
+        }
+        val opticalLevels = if (referenceLensScale != null) {
+            lensScales.map { it / referenceLensScale }.distinct().sorted()
         } else emptyList()
         val capabilities = characteristics
             .get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.toList().orEmpty()
