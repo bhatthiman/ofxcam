@@ -140,7 +140,7 @@ class GpuZoomRenderer(
         renderHandler.post {
             try {
                 if (encoderEglSurface != EGL14.EGL_NO_SURFACE) {
-                    EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, eglContext)
+                    makePreviewCurrent()
                     EGL14.eglDestroySurface(eglDisplay, encoderEglSurface)
                     encoderEglSurface = EGL14.EGL_NO_SURFACE
                     makePreviewCurrent()
@@ -305,12 +305,12 @@ class GpuZoomRenderer(
                     previewSurface.release()
                     cameraTexture?.release()
                     cameraTexture = null
-                    if (encoderEglSurface != EGL14.EGL_NO_SURFACE && eglDisplay != EGL14.EGL_NO_DISPLAY) EGL14.eglDestroySurface(eglDisplay, encoderEglSurface)
-                    if (previewEglSurface != EGL14.EGL_NO_SURFACE && eglDisplay != EGL14.EGL_NO_DISPLAY) EGL14.eglDestroySurface(eglDisplay, previewEglSurface)
-                    if (program != 0) GLES20.glDeleteProgram(program)
-                    if (oesTextureId != 0) GLES20.glDeleteTextures(1, intArrayOf(oesTextureId), 0)
                     if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
                         EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                        if (encoderEglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, encoderEglSurface)
+                        if (previewEglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, previewEglSurface)
+                        if (program != 0) GLES20.glDeleteProgram(program)
+                        if (oesTextureId != 0) GLES20.glDeleteTextures(1, intArrayOf(oesTextureId), 0)
                         if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(eglDisplay, eglContext)
                         EGL14.eglTerminate(eglDisplay)
                     }
