@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class OfxcamVideoRenderer {
     private final Surface previewSurface;
-    private final Surface encoderSurface;
+    private Surface encoderSurface;
     private final int sourceWidth;
     private final int sourceHeight;
     private final int outputWidth;
@@ -51,16 +51,14 @@ public final class OfxcamVideoRenderer {
     private final AtomicBoolean framePending = new AtomicBoolean(false);
     private volatile boolean released;
 
-    public OfxcamVideoRenderer(Surface previewSurface, Surface encoderSurface,
+    public OfxcamVideoRenderer(Surface previewSurface,
                         int sourceWidth, int sourceHeight,
                         int outputWidth, int outputHeight) {
-        if (previewSurface == null || encoderSurface == null ||
-                !previewSurface.isValid() || !encoderSurface.isValid() ||
+        if (previewSurface == null || !previewSurface.isValid() ||
                 sourceWidth <= 0 || sourceHeight <= 0 ||
                 outputWidth <= 0 || outputHeight <= 0)
             throw new IllegalArgumentException("Invalid Auto Zoom renderer surfaces or dimensions");
         this.previewSurface = previewSurface;
-        this.encoderSurface = encoderSurface;
         this.sourceWidth = sourceWidth;
         this.sourceHeight = sourceHeight;
         this.outputWidth = outputWidth;
@@ -98,8 +96,63 @@ public final class OfxcamVideoRenderer {
         return inputSurface;
     }
 
+    public void attachEncoderSurface(Surface surface) {
+        if( surface == null || !surface.isValid() )
+            throw new IllegalArgumentException("Invalid MediaRecorder surface");
+        CountDownLatch latch = new CountDownLatch(1);
+        final Throwable[] error = new Throwable[1];
+        handler.post(() -> {
+            try {
+                makePreviewCurrent();
+                if( encoderEgl != EGL14.EGL_NO_SURFACE )
+                    EGL14.eglDestroySurface(display, encoderEgl);
+                encoderSurface = surface;
+                encoderEgl = EGL14.eglCreateWindowSurface(display, config, surface,
+                        new int[]{EGL14.EGL_NONE}, 0);
+                if( encoderEgl == EGL14.EGL_NO_SURFACE )
+                    throw new IllegalStateException("Unable to create encoder EGL surface");
+                encoderEnabled = false;
+            }
+            catch(Throwable e) { error[0] = e; }
+            finally { latch.countDown(); }
+        });
+        awaitLatch(latch, "Timed out attaching encoder surface");
+        if( error[0] != null )
+            throw new IllegalStateException("Unable to attach encoder surface", error[0]);
+    }
+
+    public void detachEncoderSurface() {
+        if( handler == null || released )
+            return;
+        CountDownLatch latch = new CountDownLatch(1);
+        handler.post(() -> {
+            try {
+                encoderEnabled = false;
+                if( encoderEgl != EGL14.EGL_NO_SURFACE ) {
+                    makePreviewCurrent();
+                    EGL14.eglDestroySurface(display, encoderEgl);
+                    encoderEgl = EGL14.EGL_NO_SURFACE;
+                }
+                encoderSurface = null;
+            }
+            finally { latch.countDown(); }
+        });
+        awaitLatch(latch, "Timed out detaching encoder surface");
+    }
+
     public void startEncoder() { setEncoderEnabled(true); }
     public void stopEncoder() { setEncoderEnabled(false); }
+
+    private static void awaitLatch(CountDownLatch latch, String message) {
+        try {
+            if( !latch.await(2, TimeUnit.SECONDS) )
+                throw new IllegalStateException(message);
+        }
+        catch(InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(message, e);
+        }
+    }
 
     private void setEncoderEnabled(boolean enabled) {
         if( handler == null || released ) {
@@ -160,10 +213,6 @@ public final class OfxcamVideoRenderer {
         samplerLocation = GLES20.glGetUniformLocation(program, "sTexture");
         verticesBuffer = floats(-1, -1, 1, -1, -1, 1, 1, 1);
         texCoordsBuffer = floats(0, 1, 1, 1, 0, 0, 1, 0);
-        encoderEgl = EGL14.eglCreateWindowSurface(display, config, encoderSurface,
-                new int[]{EGL14.EGL_NONE}, 0);
-        if (encoderEgl == EGL14.EGL_NO_SURFACE)
-            throw new IllegalStateException("Unable to create encoder EGL surface");
     }
 
     private void makePreviewCurrent() {
@@ -200,7 +249,7 @@ public final class OfxcamVideoRenderer {
             };
             long timestamp = inputTexture.getTimestamp();
             render(previewEgl, matrix, uv, timestamp, false);
-            if( encoderEnabled )
+            if( encoderEnabled && encoderEgl != EGL14.EGL_NO_SURFACE )
                 render(encoderEgl, matrix, uv, timestamp, true);
         }
         catch (RuntimeException ignored) {
