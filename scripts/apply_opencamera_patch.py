@@ -13,6 +13,9 @@ live_zoom.write_text(source_live_zoom.read_text(encoding="utf-8"), encoding="utf
 source_crop_geometry = Path("patches/opencamera/OfxcamCropGeometry.java")
 crop_geometry = root / "app/src/main/java/net/sourceforge/opencamera/OfxcamCropGeometry.java"
 crop_geometry.write_text(source_crop_geometry.read_text(encoding="utf-8"), encoding="utf-8")
+source_video_renderer = Path("patches/opencamera/OfxcamVideoRenderer.java")
+video_renderer = root / "app/src/main/java/net/sourceforge/opencamera/OfxcamVideoRenderer.java"
+video_renderer.write_text(source_video_renderer.read_text(encoding="utf-8"), encoding="utf-8")
 
 src = main.read_text(encoding="utf-8")
 if "launchAutoZoom" not in src:
@@ -67,6 +70,22 @@ if "setAutoZoomRatio" not in ps:
     if marker not in ps:
         raise SystemExit("Could not locate Preview zoom ratio insertion point")
     preview.write_text(ps.replace(marker, method + marker, 1), encoding="utf-8")
+
+# Add optional renderer hooks to the camera abstraction. Camera1 retains its
+# normal zoom behaviour; Camera2 overrides these methods for the GLES path.
+controller = root / "app/src/main/java/net/sourceforge/opencamera/cameracontroller/CameraController.java"
+controller_text = controller.read_text(encoding="utf-8")
+if "setAutoZoomRenderer" not in controller_text:
+    anchor = "    public abstract void initVideoRecorderPrePrepare(MediaRecorder video_recorder);"
+    methods = """    /** Optional GLES crop renderer used by the Auto Zoom video path. */
+    public void setAutoZoomRenderer(boolean enabled, int outputWidth, int outputHeight) {}
+    /** Set the residual crop magnification; false means use the regular camera zoom API. */
+    public boolean setAutoZoomCropRatio(float ratio) { return false; }
+
+"""
+    if anchor not in controller_text:
+        raise SystemExit("Could not locate CameraController video recorder hooks")
+    controller.write_text(controller_text.replace(anchor, methods + anchor, 1), encoding="utf-8")
 
 menu_text = menu.read_text(encoding="utf-8")
 if "action_auto_zoom" not in menu_text:
