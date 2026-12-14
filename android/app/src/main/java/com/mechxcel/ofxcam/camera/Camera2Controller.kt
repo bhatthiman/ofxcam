@@ -74,7 +74,10 @@ class Camera2Controller(private val context: Context) {
             ?.maxByOrNull { it.width.toLong() * it.height }
             ?: error("Camera $id has no JPEG output size")
         val videoSizes = map.getOutputSizes(MediaRecorder::class.java)?.toList().orEmpty()
-        val video = videoSizes.filter { it.width <= 1920 && it.height <= 1080 }
+        // Prefer the largest standard video stream up to UHD; fall back to the
+        // largest advertised MediaRecorder size on devices with other formats.
+        val video = videoSizes
+            .filter { it.width <= 3840 && it.height <= 2160 }
             .maxByOrNull { it.width.toLong() * it.height }
             ?: videoSizes.maxByOrNull { it.width.toLong() * it.height }
             ?: error("Camera $id has no MediaRecorder output size")
@@ -326,7 +329,13 @@ class Camera2Controller(private val context: Context) {
                 setVideoEncoder(MediaRecorder.VideoEncoder.H264)
                 setVideoSize(info.videoSize.width, info.videoSize.height)
                 setVideoFrameRate(30)
-                setVideoEncodingBitRate(8_000_000)
+                val pixels = info.videoSize.width.toLong() * info.videoSize.height
+                val videoBitrate = when {
+                    pixels >= 7_500_000L -> 40_000_000
+                    pixels >= 2_000_000L -> 16_000_000
+                    else -> 8_000_000
+                }
+                setVideoEncodingBitRate(videoBitrate)
                 setOrientationHint(jpegOrientation())
                 setOutputFile(output.absolutePath)
                 prepare()
