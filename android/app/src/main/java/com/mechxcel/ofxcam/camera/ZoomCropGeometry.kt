@@ -59,7 +59,7 @@ object ZoomCropGeometry {
     }
 
     /** Maximum crop zoom that still provides at least one source pixel per output pixel. */
-    fun maximumLosslessZoom(source: Size, output: Size): Float {
+    fun maximumLosslessZoom(source: PixelSize, output: PixelSize): Float {
         require(source.width > 0 && source.height > 0)
         require(output.width > 0 && output.height > 0)
         val sourceAspect = source.width.toDouble() / source.height
