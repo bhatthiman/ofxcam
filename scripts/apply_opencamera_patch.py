@@ -326,6 +326,14 @@ if "auto_zoom_renderer" not in c2:
         raise SystemExit("Could not locate Camera2 session close callback")
     c2 = c2.replace(callback_anchor, callback_replacement, 1)
 
+    configure_fail_anchor = """                    onFailure();
+                    // don't throw CameraControllerException here, as won't be caught"""
+    if configure_fail_anchor not in c2:
+        raise SystemExit("Could not locate Camera2 configure-failure cleanup point")
+    c2 = c2.replace(configure_fail_anchor, """                    onFailure();
+                    releaseAutoZoomRenderer();
+                    // don't throw CameraControllerException here, as won't be caught""", 1)
+
     renderer_anchor = """            class MyStateCallback extends CameraCaptureSession.StateCallback {"""
     renderer_setup = """            if( video_recorder != null && auto_zoom_renderer_requested &&
                     !want_video_high_speed && !want_photo_video_recording &&
