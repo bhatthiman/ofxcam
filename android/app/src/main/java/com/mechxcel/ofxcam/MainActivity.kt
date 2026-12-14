@@ -338,7 +338,7 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
             .apply()
     }
     LaunchedEffect(status) {
-        if (status.contains("failed", ignoreCase = true) || status.contains("could not start", ignoreCase = true)) recording = false
+        if (!status.startsWith("Auto Zoom") && (status.contains("failed", ignoreCase = true) || status.contains("could not start", ignoreCase = true))) recording = false
         if (status.startsWith("Recording")) recording = true
         if (status == "Video saved" || status.startsWith("Recording was")) { recording = false; autoZoomRunning = false }
         if (status.startsWith("Auto Zoom complete") || status.startsWith("Auto Zoom update failed")) autoZoomRunning = false
