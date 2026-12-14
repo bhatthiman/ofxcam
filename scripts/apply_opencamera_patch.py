@@ -62,6 +62,8 @@ if "setAutoZoomRatio" not in ps:
             float thisError = Math.abs(candidate - ratio);
             if( thisError < error ) { error = thisError; nearest = i; }
         }
+        if( camera_controller.setAutoZoomCropRatio(ratio) )
+            return true;
         camera_controller.setZoom(nearest, ratio);
         return true;
     }
