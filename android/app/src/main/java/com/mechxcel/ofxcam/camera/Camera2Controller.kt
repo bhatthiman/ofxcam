@@ -392,6 +392,9 @@ class Camera2Controller(private val context: Context) {
         }
         mediaRecorder = recorder
         recordingFile = output
+        runCatching { session?.stopRepeating() }
+        runCatching { session?.close() }
+        session = null
         try {
             val renderer = gpuRenderer ?: error("GPU preview renderer is unavailable")
             renderer.setSourceSize(info.videoSourceSize.width, info.videoSourceSize.height)
@@ -401,13 +404,12 @@ class Camera2Controller(private val context: Context) {
             recorder.release()
             mediaRecorder = null
             recordingFile = null
+            recordRequest = null
             output.delete()
             onStatus?.invoke("Video render setup failed: ${error.message}")
+            createPreviewSession()
             return false
         }
-        runCatching { session?.stopRepeating() }
-        runCatching { session?.close() }
-        session = null
         try {
             camera.createCaptureSession(listOf(preview), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(configured: CameraCaptureSession) {
@@ -432,7 +434,9 @@ class Camera2Controller(private val context: Context) {
                         recorder.release()
                         mediaRecorder = null
                         recordingFile = null
+                        recordRequest = null
                         output.delete()
+                        runCatching { gpuRenderer?.setSourceSize(info.previewSize.width, info.previewSize.height) }
                         createPreviewSession()
                     }
                 }
@@ -443,7 +447,9 @@ class Camera2Controller(private val context: Context) {
                     recorder.release()
                     mediaRecorder = null
                     recordingFile = null
+                    recordRequest = null
                     output.delete()
+                    runCatching { gpuRenderer?.setSourceSize(info.previewSize.width, info.previewSize.height) }
                     createPreviewSession()
                 }
             }, handler)
@@ -452,7 +458,9 @@ class Camera2Controller(private val context: Context) {
             recorder.release()
             mediaRecorder = null
             recordingFile = null
+            recordRequest = null
             output.delete()
+            runCatching { gpuRenderer?.setSourceSize(info.previewSize.width, info.previewSize.height) }
             onStatus?.invoke("Video session failed: ${error.message}")
             createPreviewSession()
             return false
