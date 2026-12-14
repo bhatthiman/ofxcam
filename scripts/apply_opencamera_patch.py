@@ -79,7 +79,7 @@ if "setAutoZoomRenderer(" not in ps:
     anchor = "camera_controller.initVideoRecorderPostPrepare(local_video_recorder, want_photo_video_recording);"
     replacement = """camera_controller.setAutoZoomRenderer(
                         OfxcamLiveZoom.shouldUseRenderer((Activity)getContext()),
-                        profile.videoFrameWidth, profile.videoFrameHeight, profile.videoFrameRate);
+                        profile.videoFrameWidth, profile.videoFrameHeight, (int)Math.ceil(profile.videoCaptureRate));
                 camera_controller.initVideoRecorderPostPrepare(local_video_recorder, want_photo_video_recording);"""
     if anchor not in ps:
         raise SystemExit("Could not locate video recorder preparation call")
