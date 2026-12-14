@@ -116,13 +116,16 @@ class GpuZoomRenderer(
         if (!::renderHandler.isInitialized || released) return
         val latch = CountDownLatch(1)
         renderHandler.post {
-            if (encoderEglSurface != EGL14.EGL_NO_SURFACE) {
-                EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, eglContext)
-                EGL14.eglDestroySurface(eglDisplay, encoderEglSurface)
-                encoderEglSurface = EGL14.EGL_NO_SURFACE
-                makePreviewCurrent()
+            try {
+                if (encoderEglSurface != EGL14.EGL_NO_SURFACE) {
+                    EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, eglContext)
+                    EGL14.eglDestroySurface(eglDisplay, encoderEglSurface)
+                    encoderEglSurface = EGL14.EGL_NO_SURFACE
+                    makePreviewCurrent()
+                }
+            } finally {
+                latch.countDown()
             }
-            latch.countDown()
         }
         latch.await(3, TimeUnit.SECONDS)
     }
@@ -273,20 +276,25 @@ class GpuZoomRenderer(
         if (::renderHandler.isInitialized) {
             val latch = CountDownLatch(1)
             renderHandler.post {
-                cameraTexture?.setOnFrameAvailableListener(null)
-                cameraSurface?.release()
-                cameraSurface = null
-                previewSurface.release()
-                cameraTexture?.release()
-                cameraTexture = null
-                if (encoderEglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, encoderEglSurface)
-                if (previewEglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, previewEglSurface)
-                if (program != 0) GLES20.glDeleteProgram(program)
-                if (oesTextureId != 0) GLES20.glDeleteTextures(1, intArrayOf(oesTextureId), 0)
-                EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-                if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(eglDisplay, eglContext)
-                if (eglDisplay != EGL14.EGL_NO_DISPLAY) EGL14.eglTerminate(eglDisplay)
-                latch.countDown()
+                try {
+                    cameraTexture?.setOnFrameAvailableListener(null)
+                    cameraSurface?.release()
+                    cameraSurface = null
+                    previewSurface.release()
+                    cameraTexture?.release()
+                    cameraTexture = null
+                    if (encoderEglSurface != EGL14.EGL_NO_SURFACE && eglDisplay != EGL14.EGL_NO_DISPLAY) EGL14.eglDestroySurface(eglDisplay, encoderEglSurface)
+                    if (previewEglSurface != EGL14.EGL_NO_SURFACE && eglDisplay != EGL14.EGL_NO_DISPLAY) EGL14.eglDestroySurface(eglDisplay, previewEglSurface)
+                    if (program != 0) GLES20.glDeleteProgram(program)
+                    if (oesTextureId != 0) GLES20.glDeleteTextures(1, intArrayOf(oesTextureId), 0)
+                    if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                        EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                        if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(eglDisplay, eglContext)
+                        EGL14.eglTerminate(eglDisplay)
+                    }
+                } finally {
+                    latch.countDown()
+                }
             }
             latch.await(3, TimeUnit.SECONDS)
         }
