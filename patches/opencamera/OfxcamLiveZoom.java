@@ -199,7 +199,7 @@ public final class OfxcamLiveZoom {
         activePreview = preview;
         running = true;
         Toast.makeText(activity, "Auto Zoom started.", Toast.LENGTH_SHORT).show();
-        final long began = SystemClock.elapsedRealtime();
+        final long beganNanos = System.nanoTime();
         final long legMs = Math.max(1L, (long)(c.duration * 1000f));
         final long pauseMs = (long)(c.pause * 1000f);
         final long passMs = legMs + pauseMs + (c.reverse ? legMs : 0L);
@@ -207,7 +207,7 @@ public final class OfxcamLiveZoom {
 
         frameCallback = frameTimeNanos -> {
             if (!running || activePreview == null) return;
-            long elapsed = Math.max(0L, SystemClock.elapsedRealtime() - began);
+            // Use Choreographer's frame timestamp, matching the HTML RAF elapsed-time clock.\n            long elapsed = Math.max(0L, (frameTimeNanos - beganNanos) / 1000000L);
             if (elapsed >= totalMs) {
                 activePreview.setAutoZoomRatio(c.reverse ? c.from : c.to);
                 Toast.makeText(activity, "Auto Zoom complete.", Toast.LENGTH_SHORT).show();
