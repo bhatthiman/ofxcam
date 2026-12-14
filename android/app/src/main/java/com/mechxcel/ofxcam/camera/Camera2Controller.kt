@@ -463,8 +463,10 @@ class Camera2Controller(private val context: Context) {
 
     /** Stop only the zoom animation; keep the current framing and video recording. */
     fun stopAutoZoom() {
+        val wasRunning = zoomRamp != null
         zoomRamp?.let { handler?.removeCallbacks(it) }
         zoomRamp = null
+        if (wasRunning && mediaRecorder != null) onStatus?.invoke("Auto Zoom stopped · recording continues")
     }
 
     fun stopVideoRecording() {
