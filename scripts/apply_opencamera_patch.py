@@ -148,7 +148,7 @@ if "auto_zoom_renderer" not in c2:
     private OfxcamVideoRenderer auto_zoom_renderer;
     private Surface auto_zoom_camera_surface;
     private final ArrayList<Float> auto_zoom_optical_stages = new ArrayList<>();
-    private final ArrayList<OfxcamVideoRenderer> pending_auto_zoom_renderers = new ArrayList<>();"""
+    private final java.util.IdentityHashMap<CameraCaptureSession, OfxcamVideoRenderer> pending_auto_zoom_renderers = new java.util.IdentityHashMap<>();"""
     if "import net.sourceforge.opencamera.OfxcamVideoRenderer;" not in c2:
         c2 = c2.replace("package net.sourceforge.opencamera.cameracontroller;", "package net.sourceforge.opencamera.cameracontroller;\n\nimport net.sourceforge.opencamera.OfxcamVideoRenderer;", 1)
     if field_anchor not in c2:
@@ -315,15 +315,12 @@ if "auto_zoom_renderer" not in c2:
                 @Override
                 public void onClosed(@NonNull CameraCaptureSession session) {
                     super.onClosed(session);
-                    ArrayList<OfxcamVideoRenderer> toRelease = new ArrayList<>();
+                    OfxcamVideoRenderer toRelease;
                     synchronized( background_camera_lock ) {
-                        if( !pending_auto_zoom_renderers.isEmpty() ) {
-                            toRelease.addAll(pending_auto_zoom_renderers);
-                            pending_auto_zoom_renderers.clear();
-                        }
+                        toRelease = pending_auto_zoom_renderers.remove(session);
                     }
-                    for(OfxcamVideoRenderer renderer : toRelease)
-                        renderer.release();
+                    if( toRelease != null )
+                        toRelease.release();
                 }"""
     if callback_anchor not in c2:
         raise SystemExit("Could not locate Camera2 session close callback")
