@@ -356,7 +356,7 @@ class Camera2Controller(private val context: Context) {
                         recordRequest = request
                         configured.setRepeatingRequest(request.build(), null, handler)
                         recorder.start()
-                        if (autoZoomTarget != null) startSmoothZoom(autoZoomTarget, autoZoomDurationMs)
+                        if (autoZoomTarget != null) startAutoZoom(autoZoomTarget, autoZoomDurationMs)
                         onStatus?.invoke(if (autoZoomTarget != null) "Recording · smooth zoom-in" else "Recording video…")
                     } catch (error: Exception) {
                         onStatus?.invoke("Video recording could not start: ${error.message}")
@@ -504,6 +504,8 @@ class Camera2Controller(private val context: Context) {
     }
 
     fun stop() {
+        stopAutoZoom()
+        recordRequest = null
         mediaRecorder?.let { recorder ->
             runCatching { recorder.stop() }
             runCatching { recorder.reset() }
