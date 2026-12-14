@@ -114,24 +114,6 @@ if "import net.sourceforge.opencamera.OfxcamLiveZoom;" not in ps:
     ps = ps.replace(import_anchor, import_anchor + "\nimport net.sourceforge.opencamera.OfxcamLiveZoom;", 1)
 preview.write_text(ps, encoding="utf-8")
 
-# Reuse the already-running Camera2/GL preview session for later recordings.
-c2 = camera2.read_text(encoding="utf-8")
-if "reuse Auto Zoom renderer for video recorder" not in c2:
-    reuse_anchor = """        createCaptureSession(true, null, null, video_recorder, want_photo_video_recording);"""
-    reuse_replacement = """        // reuse Auto Zoom renderer for video recorder when preview is already on GLES
-        if( auto_zoom_renderer != null && auto_zoom_camera_surface != null && captureSession != null &&
-                auto_zoom_renderer_requested ) {
-            auto_zoom_renderer.attachEncoderSurface(video_recorder_surface);
-            previewBuilder.addTarget(auto_zoom_camera_surface);
-            setRepeatingRequest();
-            return;
-        }
-        createCaptureSession(true, null, null, video_recorder, want_photo_video_recording);"""
-    if reuse_anchor not in c2:
-        raise SystemExit("Could not locate Camera2 post-prepare session creation call")
-    c2 = c2.replace(reuse_anchor, reuse_replacement, 1)
-    camera2.write_text(c2, encoding="utf-8")
-
 # Detach the EGL encoder surface after MediaRecorder.stop() but before release().
 ps = preview.read_text(encoding="utf-8")
 if "camera_controller.finishAutoZoomRenderer();" not in ps:
@@ -504,6 +486,22 @@ if "auto_zoom_renderer" not in c2:
         c2 = c2.replace(release_close, """        releaseAutoZoomRenderer();
         closeCaptureSession();
         CameraDevice camera_to_close = this.camera;""", 1)
+    # Reuse the current GLES-backed capture session for subsequent recordings.
+    if "reuse Auto Zoom renderer for video recorder" not in c2:
+        reuse_anchor = """        createCaptureSession(true, null, null, video_recorder, want_photo_video_recording);"""
+        reuse_replacement = """        // reuse Auto Zoom renderer for video recorder when preview is already on GLES
+        if( auto_zoom_renderer != null && auto_zoom_camera_surface != null && captureSession != null &&
+                auto_zoom_renderer_requested ) {
+            auto_zoom_renderer.attachEncoderSurface(video_recorder_surface);
+            previewBuilder.addTarget(auto_zoom_camera_surface);
+            setRepeatingRequest();
+            return;
+        }
+        createCaptureSession(true, null, null, video_recorder, want_photo_video_recording);"""
+        if reuse_anchor not in c2:
+            raise SystemExit("Could not locate Camera2 post-prepare session creation call")
+        c2 = c2.replace(reuse_anchor, reuse_replacement, 1)
+
     camera2.write_text(c2, encoding="utf-8")
 
 menu_text = menu.read_text(encoding="utf-8")
