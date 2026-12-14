@@ -54,6 +54,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.mechxcel.ofxcam.camera.Camera2Controller
+import com.mechxcel.ofxcam.camera.ZoomCurve
 import com.mechxcel.ofxcam.effects.CreativeEffects
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -318,10 +319,13 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
     var autoZoomEnabled by remember { mutableStateOf(true) }
     var zoomTarget by remember { mutableFloatStateOf(6f) }
     var zoomDuration by remember { mutableFloatStateOf(5f) }
+    var autoZoomRunning by remember { mutableStateOf(false) }
     LaunchedEffect(status) {
         if (status.contains("failed", ignoreCase = true) || status.contains("could not start", ignoreCase = true)) recording = false
         if (status.startsWith("Recording")) recording = true
-        if (status == "Video saved" || status.startsWith("Recording was")) recording = false
+        if (status == "Video saved" || status.startsWith("Recording was")) { recording = false; autoZoomRunning = false }
+        if (status.startsWith("Auto Zoom complete") || status.startsWith("Auto Zoom update failed")) autoZoomRunning = false
+        if (status == "Auto Zoom running") autoZoomRunning = true
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -349,7 +353,7 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                         Checkbox(checked = autoZoomEnabled, onCheckedChange = { autoZoomEnabled = it }, enabled = !recording)
                         Column(Modifier.weight(1f)) {
                             Text("Automatic smooth zoom-in", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("Record, zoom smoothly, then auto-stop", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                            Text("Set the zoom move, then trigger it during recording", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (autoZoomEnabled) {
@@ -389,11 +393,8 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                         controller.stopVideoRecording()
                         recording = false
                     } else {
-                        recording = controller.startVideoRecording(
-                            includeAudio = audioPermissionGranted,
-                            autoZoomTarget = if (autoZoomEnabled) maxOf(zoomTarget, zoom + 0.2f) else null,
-                            autoZoomDurationMs = (zoomDuration * 1000).toLong()
-                        )
+                        recording = controller.startVideoRecording(includeAudio = audioPermissionGranted)
+                        autoZoomRunning = false
                     }
                 }
             }) {
@@ -404,12 +405,34 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
             }
             Spacer(Modifier.size(48.dp))
         }
+        if (mode == "VIDEO" && recording && autoZoomEnabled) {
+            Button(
+                onClick = {
+                    if (autoZoomRunning) {
+                        controller.stopAutoZoom()
+                        autoZoomRunning = false
+                    } else {
+                        autoZoomRunning = controller.startAutoZoom(
+                            target = maxOf(zoomTarget, zoom + 0.2f),
+                            durationMs = (zoomDuration * 1000f).toLong(),
+                            curve = ZoomCurve.EASE_IN_OUT,
+                            pauseAtEndMs = 300L,
+                            reverse = true,
+                            cycles = 1
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (autoZoomRunning) "Stop Auto Zoom" else "Start Auto Zoom")
+            }
+        }
         Text(status, color = Mint, style = MaterialTheme.typography.bodySmall, maxLines = 2)
         if (mode == "VIDEO") {
             Text(
-                if (recording && autoZoomEnabled) "● REC · Smooth zoom-in running · auto-stop at target"
-                else if (recording) "● REC · Tap the red button to stop"
-                else if (autoZoomEnabled) "Tap the red shutter · automatic zoom-in starts"
+                if (recording && autoZoomRunning) "● REC · Auto Zoom running · recording continues"
+                else if (recording) "● REC · Tap Auto Zoom to start the move; tap red to stop recording"
+                else if (autoZoomEnabled) "Tap red to start recording, then tap Start Auto Zoom"
                 else "Tap the red shutter to record normal video",
                 color = if (recording) Color.Red else Color.Gray,
                 style = MaterialTheme.typography.bodySmall
