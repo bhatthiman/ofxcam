@@ -1,4 +1,4 @@
-name: ofxcam Open Camera APK
+name: Open Camera with Auto Zoom
 
 on:
   push:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Open Camera with ofxcam Studio
+    name: Build Open Camera with Auto Zoom
     runs-on: ubuntu-latest
     steps:
       - name: Checkout ofxcam and Open Camera source
@@ -30,17 +30,17 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Apply ofxcam Studio integration
+      - name: Apply Auto Zoom integration
         run: python3 scripts/apply_opencamera_patch.py
 
-      - name: Build Open Camera with ofxcam Studio
+      - name: Build Open Camera with Auto Zoom
         working-directory: opencamera
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Upload ofxcam APK
         uses: actions/upload-artifact@v4
         with:
-          name: ofxcam-opencamera-debug-apk
+          name: opencamera-auto-zoom-debug-apk
           path: opencamera/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
