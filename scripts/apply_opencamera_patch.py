@@ -361,6 +361,19 @@ if "auto_zoom_renderer" not in c2:
             /*if( MyDebug.LOG )"""
         c2 = c2.replace(reconnect_end, """            createCaptureSession(true, null, null, null, false);
             /*if( MyDebug.LOG )""", 1)
+    reconnect_tail = """            //setRepeatingRequest();
+        }
+    }"""
+    reconnect_replacement = """            //setRepeatingRequest();
+        }
+        else {
+            closeCaptureSession();
+            releaseAutoZoomRenderer();
+        }
+    }"""
+    if reconnect_tail not in c2:
+        raise SystemExit("Could not locate Camera2 reconnect end")
+    c2 = c2.replace(reconnect_tail, reconnect_replacement, 1)
     release_anchor = """    public void release() {
         if( MyDebug.LOG )"""
     if release_anchor in c2:
