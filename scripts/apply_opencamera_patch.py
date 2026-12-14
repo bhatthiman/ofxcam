@@ -536,6 +536,14 @@ if "auto_zoom_renderer" not in c2:
             raise SystemExit("Could not locate Camera2 post-prepare session creation call")
         c2 = c2.replace(reuse_anchor, reuse_replacement, 1)
 
+    update_surface_anchor = "this.surface_texture = new Surface(texture);"
+    update_surface_replacement = """this.surface_texture = new Surface(texture);
+                if( auto_zoom_renderer != null )
+                    auto_zoom_renderer.setPreviewSurface(this.surface_texture);"""
+    if update_surface_anchor not in c2:
+        raise SystemExit("Could not locate Camera2 preview Surface creation")
+    c2 = c2.replace(update_surface_anchor, update_surface_replacement, 1)
+
     camera2.write_text(c2, encoding="utf-8")
 
 menu_text = menu.read_text(encoding="utf-8")
