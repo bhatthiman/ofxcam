@@ -54,7 +54,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.mechxcel.ofxcam.camera.Camera2Controller
-import com.mechxcel.ofxcam.camera.ZoomCurve
 import com.mechxcel.ofxcam.effects.CreativeEffects
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -315,34 +314,14 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
     onRequestPermission: () -> Unit,
     onOpenGallery: () -> Unit
 ) {
-    val context = LocalContext.current
-    val zoomPrefs = remember { context.getSharedPreferences("auto_zoom_settings", Context.MODE_PRIVATE) }
     var recording by remember { mutableStateOf(false) }
     var autoZoomEnabled by remember { mutableStateOf(true) }
-    var zoomTarget by remember { mutableFloatStateOf(zoomPrefs.getFloat("target", 3f)) }
-    var zoomDuration by remember { mutableFloatStateOf(zoomPrefs.getFloat("duration", 5f)) }
-    var zoomPause by remember { mutableFloatStateOf(zoomPrefs.getFloat("pause", 0.3f)) }
-    var zoomReverse by remember { mutableStateOf(zoomPrefs.getBoolean("reverse", true)) }
-    var zoomCycles by remember { mutableIntStateOf(zoomPrefs.getInt("cycles", 1).coerceIn(1, 5)) }
-    var zoomCurve by remember { mutableStateOf(runCatching { ZoomCurve.valueOf(zoomPrefs.getString("curve", "LINEAR") ?: "LINEAR") }.getOrDefault(ZoomCurve.LINEAR)) }
-    var curveMenuExpanded by remember { mutableStateOf(false) }
-    var autoZoomRunning by remember { mutableStateOf(false) }
-    LaunchedEffect(zoomTarget, zoomDuration, zoomPause, zoomReverse, zoomCycles, zoomCurve) {
-        zoomPrefs.edit()
-            .putFloat("target", zoomTarget)
-            .putFloat("duration", zoomDuration)
-            .putFloat("pause", zoomPause)
-            .putBoolean("reverse", zoomReverse)
-            .putInt("cycles", zoomCycles)
-            .putString("curve", zoomCurve.name)
-            .apply()
-    }
+    var zoomTarget by remember { mutableFloatStateOf(6f) }
+    var zoomDuration by remember { mutableFloatStateOf(5f) }
     LaunchedEffect(status) {
-        if (!status.startsWith("Auto Zoom") && (status.contains("failed", ignoreCase = true) || status.contains("could not start", ignoreCase = true))) recording = false
+        if (status.contains("failed", ignoreCase = true) || status.contains("could not start", ignoreCase = true)) recording = false
         if (status.startsWith("Recording")) recording = true
-        if (status == "Video saved" || status.startsWith("Recording was")) { recording = false; autoZoomRunning = false }
-        if (status.startsWith("Auto Zoom complete") || status.startsWith("Auto Zoom stopped") || status.startsWith("Auto Zoom update failed")) autoZoomRunning = false
-        if (status == "Auto Zoom running") autoZoomRunning = true
+        if (status == "Video saved" || status.startsWith("Recording was")) recording = false
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -370,7 +349,7 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                         Checkbox(checked = autoZoomEnabled, onCheckedChange = { autoZoomEnabled = it }, enabled = !recording)
                         Column(Modifier.weight(1f)) {
                             Text("Automatic smooth zoom-in", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("Set the zoom move, then trigger it during recording", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                            Text("Record, zoom smoothly, then auto-stop", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (autoZoomEnabled) {
@@ -384,32 +363,8 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                         if (zoomTarget <= zoom + 0.05f) {
                             Text("Select a target above the current zoom (${"%.1f".format(zoom)}×).", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("Zoom duration · ${zoomDuration.roundToInt()} seconds per direction", color = Mint)
+                        Text("Zoom duration · ${zoomDuration.roundToInt()} seconds", color = Mint)
                         Slider(value = zoomDuration, onValueChange = { zoomDuration = it }, valueRange = 2f..12f, enabled = !recording)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Curve", color = Color.White, modifier = Modifier.weight(1f))
-                            Box {
-                                TextButton(onClick = { curveMenuExpanded = true }, enabled = !recording) {
-                                    Text(zoomCurve.name.replace('_', ' '), color = Mint)
-                                }
-                                DropdownMenu(expanded = curveMenuExpanded, onDismissRequest = { curveMenuExpanded = false }) {
-                                    ZoomCurve.entries.forEach { curve ->
-                                        DropdownMenuItem(
-                                            text = { Text(curve.name.replace('_', ' ')) },
-                                            onClick = { zoomCurve = curve; curveMenuExpanded = false }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Text("Pause at target · ${"%.1f".format(zoomPause)} s", color = Mint)
-                        Slider(value = zoomPause, onValueChange = { zoomPause = it }, valueRange = 0f..3f, enabled = !recording)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = zoomReverse, onCheckedChange = { zoomReverse = it }, enabled = !recording)
-                            Text("Reverse to starting zoom", color = Color.White)
-                        }
-                        Text("Cycles · $zoomCycles", color = Mint)
-                        Slider(value = zoomCycles.toFloat(), onValueChange = { zoomCycles = it.roundToInt().coerceIn(1, 5) }, valueRange = 1f..5f, steps = 3, enabled = !recording)
                     }
                 }
             }
@@ -434,8 +389,11 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                         controller.stopVideoRecording()
                         recording = false
                     } else {
-                        recording = controller.startVideoRecording(includeAudio = audioPermissionGranted)
-                        autoZoomRunning = false
+                        recording = controller.startVideoRecording(
+                            includeAudio = audioPermissionGranted,
+                            autoZoomTarget = if (autoZoomEnabled) maxOf(zoomTarget, zoom + 0.2f) else null,
+                            autoZoomDurationMs = (zoomDuration * 1000).toLong()
+                        )
                     }
                 }
             }) {
@@ -446,34 +404,12 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
             }
             Spacer(Modifier.size(48.dp))
         }
-        if (mode == "VIDEO" && recording && autoZoomEnabled) {
-            Button(
-                onClick = {
-                    if (autoZoomRunning) {
-                        controller.stopAutoZoom()
-                        autoZoomRunning = false
-                    } else {
-                        autoZoomRunning = controller.startAutoZoom(
-                            target = maxOf(zoomTarget, zoom + 0.2f),
-                            durationMs = (zoomDuration * 1000f).toLong(),
-                            curve = zoomCurve,
-                            pauseAtEndMs = (zoomPause * 1000f).toLong(),
-                            reverse = zoomReverse,
-                            cycles = zoomCycles
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (autoZoomRunning) "Stop Auto Zoom" else "Start Auto Zoom")
-            }
-        }
         Text(status, color = Mint, style = MaterialTheme.typography.bodySmall, maxLines = 2)
         if (mode == "VIDEO") {
             Text(
-                if (recording && autoZoomRunning) "● REC · Auto Zoom running · recording continues"
-                else if (recording) "● REC · Tap Auto Zoom to start the move; tap red to stop recording"
-                else if (autoZoomEnabled) "Tap red to start recording, then tap Start Auto Zoom"
+                if (recording && autoZoomEnabled) "● REC · Smooth zoom-in running · auto-stop at target"
+                else if (recording) "● REC · Tap the red button to stop"
+                else if (autoZoomEnabled) "Tap the red shutter · automatic zoom-in starts"
                 else "Tap the red shutter to record normal video",
                 color = if (recording) Color.Red else Color.Gray,
                 style = MaterialTheme.typography.bodySmall
