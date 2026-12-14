@@ -147,7 +147,8 @@ if "auto_zoom_renderer" not in c2:
     private float auto_zoom_current_hardware_zoom = -1.0f;
     private OfxcamVideoRenderer auto_zoom_renderer;
     private Surface auto_zoom_camera_surface;
-    private final ArrayList<Float> auto_zoom_optical_stages = new ArrayList<>();"""
+    private final ArrayList<Float> auto_zoom_optical_stages = new ArrayList<>();
+    private final ArrayList<OfxcamVideoRenderer> pending_auto_zoom_renderers = new ArrayList<>();"""
     if "import net.sourceforge.opencamera.OfxcamVideoRenderer;" not in c2:
         c2 = c2.replace("package net.sourceforge.opencamera.cameracontroller;", "package net.sourceforge.opencamera.cameracontroller;\n\nimport net.sourceforge.opencamera.OfxcamVideoRenderer;", 1)
     if field_anchor not in c2:
@@ -268,10 +269,14 @@ if "auto_zoom_renderer" not in c2:
 
     private void releaseAutoZoomRenderer() {
         if( auto_zoom_renderer != null ) {
-            auto_zoom_renderer.release();
+            OfxcamVideoRenderer renderer = auto_zoom_renderer;
             auto_zoom_renderer = null;
+            auto_zoom_camera_surface = null;
+            if( captureSession != null )
+                pending_auto_zoom_renderers.add(renderer);
+            else
+                renderer.release();
         }
-        auto_zoom_camera_surface = null;
     }
 
 """
@@ -287,6 +292,42 @@ if "auto_zoom_renderer" not in c2:
     close_line = "        closeCaptureSession();"
     c2 = c2[:close_pos] + close_line + """
         releaseAutoZoomRenderer();""" + c2[close_pos + len(close_line):]
+
+    # Keep the GL input Surface alive until Camera2 reports its owning session closed.
+    close_method = "private void closeCaptureSession() {"
+    close_pos = c2.find(close_method)
+    close_body_anchor = """                if( MyDebug.LOG )
+                    Log.d(TAG, "close capture session");
+                captureSession.close();"""
+    if close_pos < 0 or close_body_anchor not in c2[close_pos:]:
+        raise SystemExit("Could not locate Camera2 session close body")
+    close_body_replacement = """                if( MyDebug.LOG )
+                    Log.d(TAG, "close capture session");
+                releaseAutoZoomRenderer();
+                captureSession.close();"""
+    c2 = c2[:close_pos] + c2[close_pos:].replace(close_body_anchor, close_body_replacement, 1)
+
+    callback_anchor = """                    onConfigureFailed();
+                }"""
+    callback_replacement = """                    onConfigureFailed();
+                }
+
+                @Override
+                public void onClosed(@NonNull CameraCaptureSession session) {
+                    super.onClosed(session);
+                    ArrayList<OfxcamVideoRenderer> toRelease = new ArrayList<>();
+                    synchronized( background_camera_lock ) {
+                        if( !pending_auto_zoom_renderers.isEmpty() ) {
+                            toRelease.addAll(pending_auto_zoom_renderers);
+                            pending_auto_zoom_renderers.clear();
+                        }
+                    }
+                    for(OfxcamVideoRenderer renderer : toRelease)
+                        renderer.release();
+                }"""
+    if callback_anchor not in c2:
+        raise SystemExit("Could not locate Camera2 session close callback")
+    c2 = c2.replace(callback_anchor, callback_replacement, 1)
 
     renderer_anchor = """            class MyStateCallback extends CameraCaptureSession.StateCallback {"""
     renderer_setup = """            if( video_recorder != null && auto_zoom_renderer_requested &&
