@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * MediaRecorder output. EGL/GL calls stay on one render thread.
  */
 public final class OfxcamVideoRenderer {
-    private final Surface previewSurface;
+    private Surface previewSurface;
     private Surface encoderSurface;
     private final int sourceWidth;
     private final int sourceHeight;
@@ -94,6 +94,31 @@ public final class OfxcamVideoRenderer {
         if (error[0] != null)
             throw new IllegalStateException("Unable to initialize Auto Zoom renderer", error[0]);
         return inputSurface;
+    }
+
+    public void setPreviewSurface(Surface surface) {
+        if( surface == null || !surface.isValid() || handler == null || released )
+            return;
+        CountDownLatch latch = new CountDownLatch(1);
+        final Throwable[] error = new Throwable[1];
+        handler.post(() -> {
+            try {
+                makePreviewCurrent();
+                if( previewEgl != EGL14.EGL_NO_SURFACE )
+                    EGL14.eglDestroySurface(display, previewEgl);
+                previewSurface = surface;
+                previewEgl = EGL14.eglCreateWindowSurface(display, config, surface,
+                        new int[]{EGL14.EGL_NONE}, 0);
+                if( previewEgl == EGL14.EGL_NO_SURFACE )
+                    throw new IllegalStateException("Unable to recreate preview EGL surface");
+                makePreviewCurrent();
+            }
+            catch(Throwable e) { error[0] = e; }
+            finally { latch.countDown(); }
+        });
+        awaitLatch(latch, "Timed out replacing preview surface");
+        if( error[0] != null )
+            throw new IllegalStateException("Unable to replace preview surface", error[0]);
     }
 
     public void setOutputSize(int width, int height) {
