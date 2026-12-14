@@ -164,8 +164,8 @@ class Camera2Controller(private val context: Context) {
             startThread()
             val renderer = GpuZoomRenderer(
                 surface,
-                info.videoSourceSize.width,
-                info.videoSourceSize.height,
+                info.previewSize.width,
+                info.previewSize.height,
                 info.videoSize.width,
                 info.videoSize.height
             )
@@ -393,9 +393,11 @@ class Camera2Controller(private val context: Context) {
         mediaRecorder = recorder
         recordingFile = output
         try {
-            gpuRenderer?.attachEncoderSurface(recorder.surface)
-                ?: error("GPU preview renderer is unavailable")
+            val renderer = gpuRenderer ?: error("GPU preview renderer is unavailable")
+            renderer.setSourceSize(info.videoSourceSize.width, info.videoSourceSize.height)
+            renderer.attachEncoderSurface(recorder.surface)
         } catch (error: Exception) {
+            gpuRenderer?.let { runCatching { it.setSourceSize(info.previewSize.width, info.previewSize.height) } }
             recorder.release()
             mediaRecorder = null
             recordingFile = null
@@ -544,6 +546,10 @@ class Camera2Controller(private val context: Context) {
         recordingFile = null
         runCatching { session?.close() }
         session = null
+        deviceInfo?.let { info ->
+            runCatching { gpuRenderer?.setSourceSize(info.previewSize.width, info.previewSize.height) }
+                .onFailure { onStatus?.invoke("Preview resolution restore failed: ${it.message}") }
+        }
         if (saved && output != null && output.exists() && output.length() > 0L) {
             onVideoSaved?.invoke(output)
             onStatus?.invoke("Video saved")
