@@ -273,7 +273,22 @@ public final class OfxcamVideoRenderer {
             return;
         EGL14.eglQuerySurface(display, target, EGL14.EGL_WIDTH, surfaceWidth, 0);
         EGL14.eglQuerySurface(display, target, EGL14.EGL_HEIGHT, surfaceHeight, 0);
-        GLES20.glViewport(0, 0, surfaceWidth[0], surfaceHeight[0]);
+        int viewportX = 0, viewportY = 0;
+        int viewportWidth = surfaceWidth[0], viewportHeight = surfaceHeight[0];
+        if( !encoder && viewportWidth > 0 && viewportHeight > 0 ) {
+            float outputAspect = outputWidth / (float)outputHeight;
+            float previewAspect = viewportWidth / (float)viewportHeight;
+            if( previewAspect > outputAspect ) {
+                viewportWidth = Math.round(viewportHeight * outputAspect);
+                viewportX = (surfaceWidth[0] - viewportWidth) / 2;
+            }
+            else {
+                viewportHeight = Math.round(viewportWidth / outputAspect);
+                viewportY = (surfaceHeight[0] - viewportHeight) / 2;
+            }
+        }
+        GLES20.glViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+        GLES20.glClearColor(0f, 0f, 0f, 1f);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
         GLES20.glUseProgram(program);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
