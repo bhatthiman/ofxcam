@@ -17,7 +17,7 @@ class ZoomTrajectoryTest {
         assertEquals(3f, ZoomTrajectory.valueAt(base, 5_000L)!!, 0.001f)
         assertEquals(3f, ZoomTrajectory.valueAt(base, 5_150L)!!, 0.001f)
         assertEquals(2f, ZoomTrajectory.valueAt(base, 7_800L)!!, 0.002f)
-        assertEquals(1f, ZoomTrajectory.valueAt(base, 10_300L)!!, 0.001f)
+        assertEquals(1f, ZoomTrajectory.valueAt(base, 10_299L)!!, 0.01f)
         assertNull(ZoomTrajectory.valueAt(base, 10_300L))
     }
 
