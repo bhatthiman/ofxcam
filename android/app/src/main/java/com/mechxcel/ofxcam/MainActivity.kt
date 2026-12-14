@@ -341,7 +341,7 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
         if (!status.startsWith("Auto Zoom") && (status.contains("failed", ignoreCase = true) || status.contains("could not start", ignoreCase = true))) recording = false
         if (status.startsWith("Recording")) recording = true
         if (status == "Video saved" || status.startsWith("Recording was")) { recording = false; autoZoomRunning = false }
-        if (status.startsWith("Auto Zoom complete") || status.startsWith("Auto Zoom update failed")) autoZoomRunning = false
+        if (status.startsWith("Auto Zoom complete") || status.startsWith("Auto Zoom stopped") || status.startsWith("Auto Zoom update failed")) autoZoomRunning = false
         if (status == "Auto Zoom running") autoZoomRunning = true
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
