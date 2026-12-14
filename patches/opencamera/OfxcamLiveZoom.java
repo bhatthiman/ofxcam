@@ -106,6 +106,11 @@ final class OfxcamLiveZoom {
         dialog.show();
     }
 
+    static boolean shouldUseRenderer(Activity activity) {
+        SharedPreferences p = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
+        return p.contains("from") && p.contains("to");
+    }
+
     static void trigger(Activity activity, Preview preview) {
         if (preview == null || !preview.isVideoRecording()) {
             configure(activity, preview);
