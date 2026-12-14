@@ -73,6 +73,19 @@ if "setAutoZoomRatio" not in ps:
         raise SystemExit("Could not locate Preview zoom ratio insertion point")
     preview.write_text(ps.replace(marker, method + marker, 1), encoding="utf-8")
 
+# Configure the Camera2 crop renderer using the actual selected video profile.
+ps = preview.read_text(encoding="utf-8")
+if "setAutoZoomRenderer(" not in ps:
+    anchor = "camera_controller.initVideoRecorderPostPrepare(local_video_recorder, want_photo_video_recording);"
+    replacement = """camera_controller.setAutoZoomRenderer(
+                        OfxcamLiveZoom.shouldUseRenderer((Activity)getContext()),
+                        profile.videoFrameWidth, profile.videoFrameHeight);
+                camera_controller.initVideoRecorderPostPrepare(local_video_recorder, want_photo_video_recording);"""
+    if anchor not in ps:
+        raise SystemExit("Could not locate video recorder preparation call")
+    ps = ps.replace(anchor, replacement, 1)
+    preview.write_text(ps, encoding="utf-8")
+
 # Add optional renderer hooks to the camera abstraction. Camera1 retains its
 # normal zoom behaviour; Camera2 overrides these methods for the GLES path.
 controller = root / "app/src/main/java/net/sourceforge/opencamera/cameracontroller/CameraController.java"
