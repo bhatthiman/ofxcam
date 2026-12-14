@@ -289,7 +289,7 @@ if "auto_zoom_renderer" not in c2:
             auto_zoom_renderer = null;
             auto_zoom_camera_surface = null;
             if( captureSession != null )
-                pending_auto_zoom_renderers.add(renderer);
+                pending_auto_zoom_renderers.put(captureSession, renderer);;
             else
                 renderer.release();
         }
