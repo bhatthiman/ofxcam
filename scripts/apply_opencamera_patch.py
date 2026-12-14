@@ -114,14 +114,11 @@ if "import net.sourceforge.opencamera.OfxcamLiveZoom;" not in ps:
     ps = ps.replace(import_anchor, import_anchor + "\nimport net.sourceforge.opencamera.OfxcamLiveZoom;", 1)
 preview.write_text(ps, encoding="utf-8")
 
-# Detach the EGL encoder surface after MediaRecorder.stop() but before release().
+# Detach any EGL encoder surface before every MediaRecorder reset/release path.
 ps = preview.read_text(encoding="utf-8")
 if "camera_controller.finishAutoZoomRenderer();" not in ps:
-    reset_anchor = """                video_recorder.reset();"""
-    if reset_anchor not in ps:
-        raise SystemExit("Could not locate MediaRecorder reset in Preview")
-    ps = ps.replace(reset_anchor, """                camera_controller.finishAutoZoomRenderer();
-                video_recorder.reset();""", 1)
+    ps = ps.replace("video_recorder.reset();",
+                    "camera_controller.finishAutoZoomRenderer();\\n                video_recorder.reset();")
     preview.write_text(ps, encoding="utf-8")
 
 # Toggle the encoder EGL target only after MediaRecorder.start(), and stop
