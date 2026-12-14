@@ -18,7 +18,7 @@ import android.widget.Toast;
 import net.sourceforge.opencamera.preview.Preview;
 
 /** Persistent, manually triggered Auto Zoom for Open Camera video recording. */
-final class OfxcamLiveZoom {
+public final class OfxcamLiveZoom {
     private static final String PREFS = "auto_zoom_preferences";
     private static boolean running;
     private static Preview activePreview;
@@ -218,7 +218,7 @@ final class OfxcamLiveZoom {
         Choreographer.getInstance().postFrameCallback(frameCallback);
     }
 
-    static void stop() {
+    public static void stop() {
         running = false;
         if (frameCallback != null) Choreographer.getInstance().removeFrameCallback(frameCallback);
         frameCallback = null;
