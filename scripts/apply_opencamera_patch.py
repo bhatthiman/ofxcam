@@ -112,7 +112,8 @@ if "auto_zoom_renderer" not in c2:
     private boolean auto_zoom_renderer_requested;
     private int auto_zoom_output_width, auto_zoom_output_height;
     private OfxcamVideoRenderer auto_zoom_renderer;
-    private Surface auto_zoom_camera_surface;"""
+    private Surface auto_zoom_camera_surface;
+    private final ArrayList<Float> auto_zoom_optical_stages = new ArrayList<>();"""
     if field_anchor not in c2:
         raise SystemExit("Could not locate CameraController2 video surface field")
     c2 = c2.replace(field_anchor, fields, 1)
@@ -123,32 +124,76 @@ if "auto_zoom_renderer" not in c2:
         auto_zoom_renderer_requested = enabled && outputWidth > 0 && outputHeight > 0;
         auto_zoom_output_width = outputWidth;
         auto_zoom_output_height = outputHeight;
-        // Start from the logical camera's native 1x view; the GLES stage owns
-        // the progressive crop trajectory for this recording.
+        auto_zoom_optical_stages.clear();
+        if( auto_zoom_renderer_requested )
+            calculateAutoZoomOpticalStages();
         if( auto_zoom_renderer_requested && zoom_value_1x >= 0 )
             setZoom(zoom_value_1x, 1.0f);
     }
 
+    private void calculateAutoZoomOpticalStages() {
+        if( Build.VERSION.SDK_INT < Build.VERSION_CODES.P || cameraIdSPhysical != null ||
+                characteristics == null || zoom_ratios == null || zoom_ratios.isEmpty() )
+            return;
+        try {
+            android.hardware.camera2.CameraManager manager =
+                    (android.hardware.camera2.CameraManager)context.getSystemService(Context.CAMERA_SERVICE);
+            ArrayList<Float> scales = new ArrayList<>();
+            for(String physicalId : characteristics.getPhysicalCameraIds()) {
+                CameraCharacteristics physical = manager.getCameraCharacteristics(physicalId);
+                android.util.SizeF sensor = physical.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                float[] focals = physical.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                if( sensor == null || sensor.getWidth() <= 0 || focals == null )
+                    continue;
+                for(float focal : focals)
+                    if( focal > 0 )
+                        scales.add(focal / sensor.getWidth());
+            }
+            if( scales.isEmpty() )
+                return;
+            java.util.Collections.sort(scales);
+            float minZoom = zoom_ratios.get(0) / 100.0f;
+            float reference = minZoom < 1.0f ? scales.get(scales.size() - 1) : scales.get(0);
+            for(float scale : scales) {
+                float stage = scale / reference;
+                if( stage >= minZoom && stage <= zoom_ratios.get(zoom_ratios.size() - 1) / 100.0f &&
+                        !auto_zoom_optical_stages.contains(stage) )
+                    auto_zoom_optical_stages.add(stage);
+            }
+            if( !auto_zoom_optical_stages.contains(1.0f) )
+                auto_zoom_optical_stages.add(1.0f);
+            java.util.Collections.sort(auto_zoom_optical_stages);
+        }
+        catch(Exception e) {
+            Log.w(TAG, "Unable to derive optical lens stages; using digital crop", e);
+            auto_zoom_optical_stages.clear();
+        }
+    }
+
     @Override
     public boolean setAutoZoomCropRatio(float ratio) {
-        if( auto_zoom_renderer == null )
+        if( auto_zoom_renderer == null || zoom_ratios == null || zoom_ratios.isEmpty() )
             return false;
+        float hardwareZoom;
         if( ratio < 1.0f ) {
-            int nearest = 0;
-            float error = Float.MAX_VALUE;
-            for( int i = 0; i < zoom_ratios.size(); i++ ) {
-                float candidate = zoom_ratios.get(i) / 100.0f;
-                float thisError = Math.abs(candidate - ratio);
-                if( thisError < error ) { error = thisError; nearest = i; }
-            }
-            setZoom(nearest, ratio);
-            auto_zoom_renderer.setZoom(1.0f);
+            hardwareZoom = ratio;
         }
         else {
-            if( zoom_value_1x >= 0 )
-                setZoom(zoom_value_1x, 1.0f);
-            auto_zoom_renderer.setZoom(ratio);
+            hardwareZoom = 1.0f;
+            for(float stage : auto_zoom_optical_stages)
+                if( stage <= ratio && stage > hardwareZoom )
+                    hardwareZoom = stage;
         }
+        int nearest = 0;
+        float error = Float.MAX_VALUE;
+        for( int i = 0; i < zoom_ratios.size(); i++ ) {
+            float candidate = zoom_ratios.get(i) / 100.0f;
+            float thisError = Math.abs(candidate - hardwareZoom);
+            if( thisError < error ) { error = thisError; nearest = i; }
+        }
+        float clampedHardware = zoom_ratios.get(nearest) / 100.0f;
+        setZoom(nearest, clampedHardware);
+        auto_zoom_renderer.setZoom(Math.max(1.0f, ratio / clampedHardware));
         return true;
     }
 
