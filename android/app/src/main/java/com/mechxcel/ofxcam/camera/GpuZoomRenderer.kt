@@ -212,9 +212,11 @@ class GpuZoomRenderer(
     private fun renderTo(target: EGLSurface, matrix: FloatArray, crop: FloatArray, timestampNs: Long, record: Boolean) {
         if (target == EGL14.EGL_NO_SURFACE) return
         if (!EGL14.eglMakeCurrent(eglDisplay, target, target, eglContext)) return
-        val width = if (record) outputWidth else outputWidth
-        val height = if (record) outputHeight else outputHeight
-        GLES20.glViewport(0, 0, width, height)
+        val width = IntArray(1)
+        val height = IntArray(1)
+        EGL14.eglQuerySurface(eglDisplay, target, EGL14.EGL_WIDTH, width, 0)
+        EGL14.eglQuerySurface(eglDisplay, target, EGL14.EGL_HEIGHT, height, 0)
+        GLES20.glViewport(0, 0, width[0], height[0])
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         GLES20.glUseProgram(program)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
