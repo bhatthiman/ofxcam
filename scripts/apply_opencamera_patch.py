@@ -247,6 +247,18 @@ if "auto_zoom_renderer" not in c2:
             if( !auto_zoom_optical_stages.contains(1.0f) )
                 auto_zoom_optical_stages.add(1.0f);
             java.util.Collections.sort(auto_zoom_optical_stages);
+            // Keep only the native 1x camera and the intended ~3x telephoto stage.
+            // Additional physical lenses must not create extra jumps in the zoom path.
+            float teleStage = -1.0f;
+            float teleError = Float.MAX_VALUE;
+            for(float stage : auto_zoom_optical_stages) {
+                float error = Math.abs(stage - 3.0f);
+                if( error < teleError ) { teleError = error; teleStage = stage; }
+            }
+            auto_zoom_optical_stages.clear();
+            auto_zoom_optical_stages.add(1.0f);
+            if( teleStage >= 2.5f && teleStage <= 3.5f )
+                auto_zoom_optical_stages.add(teleStage);
         }
         catch(Exception e) {
             Log.w(TAG, "Unable to derive optical lens stages; using digital crop", e);
@@ -293,6 +305,9 @@ if "auto_zoom_renderer" not in c2:
             float thisError = Math.abs(candidate - hardwareZoom);
             if( thisError < error ) { error = thisError; nearest = i; }
         }
+        // Use the actual Camera2-supported zoom ratio for the residual crop math.
+        // This prevents a small FOV jump when the physical lens ratio is not exact.
+        hardwareZoom = zoom_ratios.get(nearest) / 100.0f;
         if( auto_zoom_current_hardware_zoom < 0.0f ||
                 Math.abs(hardwareZoom - auto_zoom_current_hardware_zoom) > 0.001f ) {
             setHardwareZoom(nearest, hardwareZoom);
