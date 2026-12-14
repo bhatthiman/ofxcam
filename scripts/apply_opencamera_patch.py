@@ -150,10 +150,15 @@ if "auto_zoom_renderer" not in c2:
         raise SystemExit("Could not locate CameraController2 video initialization methods")
     c2 = c2.replace(method_anchor, methods + method_anchor, 1)
 
-    close_anchor = "        closeCaptureSession();"
-    c2 = c2.replace(close_anchor, close_anchor + """
+    capture_method = "private void createCaptureSession(boolean wait_until_started"
+    capture_method_pos = c2.find(capture_method)
+    close_pos = c2.find("        closeCaptureSession();", capture_method_pos)
+    if capture_method_pos < 0 or close_pos < 0:
+        raise SystemExit("Could not locate Camera2 createCaptureSession close point")
+    close_line = "        closeCaptureSession();"
+    c2 = c2[:close_pos] + close_line + """
         if( video_recorder == null )
-            releaseAutoZoomRenderer();""", 1)
+            releaseAutoZoomRenderer();""" + c2[close_pos + len(close_line):]
 
     renderer_anchor = """            class MyStateCallback extends CameraCaptureSession.StateCallback {"""
     renderer_setup = """            if( video_recorder != null && auto_zoom_renderer_requested &&
