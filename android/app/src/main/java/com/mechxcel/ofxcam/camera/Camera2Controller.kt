@@ -391,20 +391,31 @@ class Camera2Controller(private val context: Context) {
         }
         mediaRecorder = recorder
         recordingFile = output
+        try {
+            gpuRenderer?.attachEncoderSurface(recorder.surface)
+                ?: error("GPU preview renderer is unavailable")
+        } catch (error: Exception) {
+            recorder.release()
+            mediaRecorder = null
+            recordingFile = null
+            output.delete()
+            onStatus?.invoke("Video render setup failed: ${error.message}")
+            return false
+        }
         runCatching { session?.stopRepeating() }
         runCatching { session?.close() }
         session = null
         try {
-            camera.createCaptureSession(listOf(preview, recorder.surface), object : CameraCaptureSession.StateCallback() {
+            camera.createCaptureSession(listOf(preview), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(configured: CameraCaptureSession) {
                     session = configured
                     try {
                         val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                             addTarget(preview)
-                            addTarget(recorder.surface)
                             set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                             set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                            applyZoom(this, zoom)
+                            applyZoom(this, hardwareZoomFor(zoom))
+                            gpuRenderer?.setZoom(digitalCropFor(zoom))
                         }
                         recordRequest = request
                         configured.setRepeatingRequest(request.build(), null, handler)
@@ -413,6 +424,7 @@ class Camera2Controller(private val context: Context) {
                         onStatus?.invoke(if (autoZoomTarget != null) "Recording · smooth zoom-in" else "Recording video…")
                     } catch (error: Exception) {
                         onStatus?.invoke("Video recording could not start: ${error.message}")
+                        gpuRenderer?.detachEncoderSurface()
                         runCatching { recorder.reset() }
                         recorder.release()
                         mediaRecorder = null
@@ -424,6 +436,7 @@ class Camera2Controller(private val context: Context) {
 
                 override fun onConfigureFailed(failed: CameraCaptureSession) {
                     onStatus?.invoke("Video session configuration failed")
+                    gpuRenderer?.detachEncoderSurface()
                     recorder.release()
                     mediaRecorder = null
                     recordingFile = null
@@ -432,6 +445,7 @@ class Camera2Controller(private val context: Context) {
                 }
             }, handler)
         } catch (error: Exception) {
+            gpuRenderer?.detachEncoderSurface()
             recorder.release()
             mediaRecorder = null
             recordingFile = null
@@ -482,7 +496,8 @@ class Camera2Controller(private val context: Context) {
                 val value = ZoomTrajectory.valueAt(config, elapsed)
                 if (value == null) {
                     zoom = if (reverse) start else end
-                    applyZoom(recordRequest ?: return, zoom)
+                    applyZoom(recordRequest ?: return, hardwareZoomFor(zoom))
+                    gpuRenderer?.setZoom(digitalCropFor(zoom))
                     runCatching { session?.setRepeatingRequest(recordRequest!!.build(), null, cameraHandler) }
                     zoomRamp = null
                     onStatus?.invoke("Auto Zoom complete · recording continues")
@@ -490,7 +505,8 @@ class Camera2Controller(private val context: Context) {
                 }
                 zoom = value
                 val request = recordRequest ?: return
-                applyZoom(request, zoom)
+                applyZoom(request, hardwareZoomFor(zoom))
+                gpuRenderer?.setZoom(digitalCropFor(zoom))
                 runCatching { session?.setRepeatingRequest(request.build(), null, cameraHandler) }
                     .onFailure {
                         onStatus?.invoke("Auto Zoom update failed: ${it.message}")
@@ -518,6 +534,7 @@ class Camera2Controller(private val context: Context) {
         recordRequest = null
         val recorder = mediaRecorder ?: return
         val output = recordingFile
+        gpuRenderer?.detachEncoderSurface()
         runCatching { session?.stopRepeating() }
         val saved = runCatching { recorder.stop() }.isSuccess
         runCatching { recorder.reset() }
