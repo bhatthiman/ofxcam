@@ -153,7 +153,15 @@ if "auto_zoom_renderer" not in c2:
                 return;
             java.util.Collections.sort(scales);
             float minZoom = zoom_ratios.get(0) / 100.0f;
-            float reference = minZoom < 1.0f ? scales.get(scales.size() - 1) : scales.get(0);
+            float reference = 0.0f;
+            android.util.SizeF logicalSensor = characteristics.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+            float[] logicalFocals = characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+            if( logicalSensor != null && logicalSensor.getWidth() > 0 && logicalFocals != null && logicalFocals.length > 0 ) {
+                for(float focal : logicalFocals)
+                    if( focal > 0 ) { reference = focal / logicalSensor.getWidth(); break; }
+            }
+            if( reference <= 0.0f )
+                reference = minZoom < 1.0f ? scales.get(scales.size() - 1) : scales.get(0);
             for(float scale : scales) {
                 float stage = scale / reference;
                 if( stage >= minZoom && stage <= zoom_ratios.get(zoom_ratios.size() - 1) / 100.0f &&
