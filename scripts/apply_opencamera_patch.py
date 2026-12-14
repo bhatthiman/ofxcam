@@ -144,6 +144,7 @@ if "auto_zoom_renderer" not in c2:
     fields = """    private Surface video_recorder_surface;
     private boolean auto_zoom_renderer_requested;
     private int auto_zoom_output_width, auto_zoom_output_height, auto_zoom_target_fps;
+    private float auto_zoom_current_hardware_zoom = -1.0f;
     private OfxcamVideoRenderer auto_zoom_renderer;
     private Surface auto_zoom_camera_surface;
     private final ArrayList<Float> auto_zoom_optical_stages = new ArrayList<>();"""
@@ -161,8 +162,10 @@ if "auto_zoom_renderer" not in c2:
         auto_zoom_optical_stages.clear();
         if( auto_zoom_renderer_requested )
             calculateAutoZoomOpticalStages();
-        if( auto_zoom_renderer_requested && zoom_value_1x >= 0 )
+        if( auto_zoom_renderer_requested && zoom_value_1x >= 0 ) {
             setZoom(zoom_value_1x, 1.0f);
+            auto_zoom_current_hardware_zoom = 1.0f;
+        }
     }
 
     private void calculateAutoZoomOpticalStages() {
@@ -250,7 +253,11 @@ if "auto_zoom_renderer" not in c2:
             if( thisError < error ) { error = thisError; nearest = i; }
         }
         float clampedHardware = zoom_ratios.get(nearest) / 100.0f;
-        setZoom(nearest, clampedHardware);
+        if( auto_zoom_current_hardware_zoom < 0.0f ||
+                Math.abs(clampedHardware - auto_zoom_current_hardware_zoom) > 0.001f ) {
+            setZoom(nearest, clampedHardware);
+            auto_zoom_current_hardware_zoom = clampedHardware;
+        }
         auto_zoom_renderer.setZoom(Math.max(1.0f, ratio / clampedHardware));
         return true;
     }
