@@ -39,8 +39,8 @@ data class DeviceInfo(
 )
 
 /**
- * Camera2 preview and still capture using the logical rear camera.
- * Zoom is delegated to the camera HAL; physical lens transitions are not yet calibrated.
+ * Camera2 capture using the logical rear camera. Physical-lens FoV ratios select
+ * the nearest HAL zoom stage; the GLES renderer applies the remaining crop zoom.
  */
 class Camera2Controller(private val context: Context) {
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
