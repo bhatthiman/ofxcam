@@ -290,8 +290,7 @@ if "auto_zoom_renderer" not in c2:
     if capture_method_pos < 0 or close_pos < 0:
         raise SystemExit("Could not locate Camera2 createCaptureSession close point")
     close_line = "        closeCaptureSession();"
-    c2 = c2[:close_pos] + close_line + """
-        releaseAutoZoomRenderer();""" + c2[close_pos + len(close_line):]
+    c2 = c2[:close_pos] + close_line + c2[close_pos + len(close_line):]
 
     # Keep the GL input Surface alive until Camera2 reports its owning session closed.
     close_method = "private void closeCaptureSession() {"
@@ -303,7 +302,6 @@ if "auto_zoom_renderer" not in c2:
         raise SystemExit("Could not locate Camera2 session close body")
     close_body_replacement = """                if( MyDebug.LOG )
                     Log.d(TAG, "close capture session");
-                releaseAutoZoomRenderer();
                 captureSession.close();"""
     c2 = c2[:close_pos] + c2[close_pos:].replace(close_body_anchor, close_body_replacement, 1)
 
@@ -450,27 +448,26 @@ if "auto_zoom_renderer" not in c2:
             /*if( MyDebug.LOG )"""
         c2 = c2.replace(reconnect_end, """            createCaptureSession(true, null, null, null, false);
             /*if( MyDebug.LOG )""", 1)
-    reconnect_tail = """            //setRepeatingRequest();
+    reconnect_anchor = """    public void reconnect(boolean restart_preview) throws CameraControllerException {
+        if( MyDebug.LOG )"""
+    if reconnect_anchor in c2:
+        c2 = c2.replace(reconnect_anchor, """    public void reconnect(boolean restart_preview) throws CameraControllerException {
+        if( restart_preview && auto_zoom_renderer != null &&
+                auto_zoom_camera_surface != null && captureSession != null ) {
+            createPreviewRequest();
+            previewBuilder.addTarget(auto_zoom_camera_surface);
+            setRepeatingRequest();
+            return;
         }
-    }"""
-    reconnect_replacement = """            //setRepeatingRequest();
-        }
-        else {
-            closeCaptureSession();
-            releaseAutoZoomRenderer();
-        }
-    }"""
-    if reconnect_tail not in c2:
-        raise SystemExit("Could not locate Camera2 reconnect end")
-    c2 = c2.replace(reconnect_tail, reconnect_replacement, 1)
+        if( MyDebug.LOG )""", 1)
     release_anchor = """    public void release() {
         if( MyDebug.LOG )"""
     if release_anchor in c2:
         c2 = c2.replace(release_anchor, release_anchor, 1)
         release_close = """        closeCaptureSession();
         CameraDevice camera_to_close = this.camera;"""
-        c2 = c2.replace(release_close, """        closeCaptureSession();
-        releaseAutoZoomRenderer();
+        c2 = c2.replace(release_close, """        releaseAutoZoomRenderer();
+        closeCaptureSession();
         CameraDevice camera_to_close = this.camera;""", 1)
     camera2.write_text(c2, encoding="utf-8")
 
