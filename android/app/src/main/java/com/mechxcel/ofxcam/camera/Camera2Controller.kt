@@ -169,8 +169,8 @@ class Camera2Controller(private val context: Context) {
                 info.videoSize.width,
                 info.videoSize.height
             )
-            previewSurface = renderer.start()
             gpuRenderer = renderer
+            previewSurface = renderer.start()
             imageReader = ImageReader.newInstance(info.jpegSize.width, info.jpegSize.height, ImageFormat.JPEG, 2).apply {
             setOnImageAvailableListener({ reader ->
                 val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
@@ -279,7 +279,8 @@ class Camera2Controller(private val context: Context) {
     private fun hardwareZoomFor(requested: Float): Float {
         val info = deviceInfo ?: return requested
         val stage = info.opticalZoomLevels.filter { it <= requested + 0.001f }.maxOrNull()
-        return (stage ?: info.zoomMin).coerceIn(info.zoomMin, info.zoomMax)
+        val fallback = if (info.opticalZoomLevels.isEmpty()) requested else info.zoomMin
+        return (stage ?: fallback).coerceIn(info.zoomMin, info.zoomMax)
     }
 
     private fun digitalCropFor(requested: Float): Float {
