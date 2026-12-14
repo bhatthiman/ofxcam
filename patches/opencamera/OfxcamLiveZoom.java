@@ -4,13 +4,14 @@ package net.sourceforge.opencamera;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Choreographer;
 import android.view.ViewGroup;
-import android.widget.Button;
+import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -19,14 +20,18 @@ import net.sourceforge.opencamera.preview.Preview;
 /** Persistent, manually triggered Auto Zoom for Open Camera video recording. */
 final class OfxcamLiveZoom {
     private static final String PREFS = "auto_zoom_preferences";
-    private static final Handler HANDLER = new Handler(Looper.getMainLooper());
-    private static Runnable frameTask;
     private static boolean running;
-    private static long startMs;
     private static Preview activePreview;
+    private static Choreographer.FrameCallback frameCallback;
+
+    private static final String[] CURVES = {
+            "Linear", "Ease In-Out", "Ease In", "Ease Out", "Optical / Log"
+    };
 
     private static final class Config {
-        float from, to, duration;
+        float from, to, duration, pause;
+        int cycles, curve;
+        boolean reverse;
     }
 
     private OfxcamLiveZoom() {}
@@ -43,19 +48,34 @@ final class OfxcamLiveZoom {
         int pad = dp(activity, 18);
         root.setPadding(pad, pad, pad, pad);
 
-        TextView range = new TextView(activity);
-        range.setText(String.format(java.util.Locale.US, "Available camera range: %.2f× to %.2f×", min, max));
+        TextView range = label(activity, String.format(java.util.Locale.US,
+                "Available camera range: %.2f× to %.2f×", min, max));
         root.addView(range);
-
-        EditText from = field(activity, "From zoom (×)", Float.toString(prefs.getFloat("from", Math.max(1f, min))));
-        EditText to = field(activity, "To zoom (×)", Float.toString(prefs.getFloat("to", Math.min(2f, max))));
-        EditText duration = field(activity, "Duration (seconds)", Float.toString(prefs.getFloat("duration", 3f)));
-        root.addView(label(activity, "Start and end magnification"));
+        EditText from = field(activity, "Start zoom (×)", Float.toString(prefs.getFloat("from", min)));
+        EditText to = field(activity, "End zoom (×)", Float.toString(prefs.getFloat("to", Math.min(3f, max))));
+        EditText duration = field(activity, "One-way duration (seconds)", Float.toString(prefs.getFloat("duration", 5f)));
         root.addView(from);
         root.addView(to);
-        root.addView(label(activity, "Zoom duration"));
         root.addView(duration);
-        root.addView(label(activity, "Save your preferences here. During recording, tap Auto Zoom to run the saved move."));
+
+        root.addView(label(activity, "Zoom progression"));
+        Spinner curve = new Spinner(activity);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(activity,
+                android.R.layout.simple_spinner_item, CURVES);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        curve.setAdapter(adapter);
+        curve.setSelection(Math.max(0, Math.min(CURVES.length - 1, prefs.getInt("curve", 0))));
+        root.addView(curve);
+
+        CheckBox reverse = new CheckBox(activity);
+        reverse.setText("Reverse back to start");
+        reverse.setChecked(prefs.getBoolean("reverse", true));
+        root.addView(reverse);
+        EditText pause = field(activity, "Pause at end (seconds)", Float.toString(prefs.getFloat("pause", 0.3f)));
+        EditText cycles = field(activity, "Cycles (1–5)", Integer.toString(prefs.getInt("cycles", 1)));
+        root.addView(pause);
+        root.addView(cycles);
+        root.addView(label(activity, "Save here. During video recording, tap Auto Zoom to run the saved sequence."));
 
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle("Auto Zoom")
@@ -65,15 +85,18 @@ final class OfxcamLiveZoom {
                 .create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
-                float a = Float.parseFloat(from.getText().toString().trim());
-                float b = Float.parseFloat(to.getText().toString().trim());
-                float seconds = Float.parseFloat(duration.getText().toString().trim());
-                if (!Float.isFinite(a) || !Float.isFinite(b) || !Float.isFinite(seconds)
-                        || a <= 0f || b <= 0f || seconds < 0.2f || seconds > 120f)
-                    throw new IllegalArgumentException("Use positive zoom values and a duration from 0.2 to 120 seconds.");
+                float a = parse(from), b = parse(to), seconds = parse(duration), hold = parse(pause);
+                int count = Integer.parseInt(cycles.getText().toString().trim());
+                if (!Float.isFinite(a) || !Float.isFinite(b) || !Float.isFinite(seconds) || !Float.isFinite(hold)
+                        || a <= 0f || b <= 0f || seconds < 0.2f || seconds > 120f
+                        || hold < 0f || hold > 30f || count < 1 || count > 5)
+                    throw new IllegalArgumentException("Check zoom values, duration, pause and cycle count (1–5).");
                 a = clamp(a, min, max);
                 b = clamp(b, min, max);
-                prefs.edit().putFloat("from", a).putFloat("to", b).putFloat("duration", seconds).apply();
+                prefs.edit().putFloat("from", a).putFloat("to", b)
+                        .putFloat("duration", seconds).putFloat("pause", hold)
+                        .putInt("curve", curve.getSelectedItemPosition())
+                        .putBoolean("reverse", reverse.isChecked()).putInt("cycles", count).apply();
                 Toast.makeText(activity, "Auto Zoom preferences saved.", Toast.LENGTH_SHORT).show();
                 dialog.dismiss();
             } catch (Exception ex) {
@@ -93,15 +116,19 @@ final class OfxcamLiveZoom {
             Toast.makeText(activity, "Auto Zoom stopped.", Toast.LENGTH_SHORT).show();
             return;
         }
-        SharedPreferences prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
-        if (!prefs.contains("from") || !prefs.contains("to") || !prefs.contains("duration")) {
+        SharedPreferences p = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
+        if (!p.contains("from") || !p.contains("to")) {
             Toast.makeText(activity, "Save Auto Zoom preferences before recording.", Toast.LENGTH_LONG).show();
             return;
         }
         Config c = new Config();
-        c.from = prefs.getFloat("from", 1f);
-        c.to = prefs.getFloat("to", 2f);
-        c.duration = prefs.getFloat("duration", 3f);
+        c.from = p.getFloat("from", preview.getMinZoomRatio());
+        c.to = p.getFloat("to", Math.min(3f, preview.getMaxZoomRatio()));
+        c.duration = p.getFloat("duration", 5f);
+        c.pause = p.getFloat("pause", 0.3f);
+        c.curve = p.getInt("curve", 0);
+        c.reverse = p.getBoolean("reverse", true);
+        c.cycles = p.getInt("cycles", 1);
         start(activity, preview, c);
     }
 
@@ -122,6 +149,10 @@ final class OfxcamLiveZoom {
         return t;
     }
 
+    private static float parse(EditText e) {
+        return Float.parseFloat(e.getText().toString().trim());
+    }
+
     private static int dp(Activity a, int n) {
         return (int)(n * a.getResources().getDisplayMetrics().density + 0.5f);
     }
@@ -130,40 +161,62 @@ final class OfxcamLiveZoom {
         return Math.max(lo, Math.min(hi, v));
     }
 
+    private static float interpolate(float from, float to, float t, int curve) {
+        float x = clamp(t, 0f, 1f);
+        switch (curve) {
+            case 1: x = x * x * (3f - 2f * x); break; // Ease In-Out
+            case 2: x = x * x; break;               // Ease In
+            case 3: x = 1f - (1f - x) * (1f - x); break; // Ease Out
+            case 4: return from * (float)Math.pow(to / from, x); // Optical / logarithmic
+            default: break;                         // Linear
+        }
+        return from + (to - from) * x;
+    }
+
     private static void start(Activity activity, Preview preview, Config c) {
         stop();
-        activePreview = preview;
-        startMs = SystemClock.elapsedRealtime();
-        running = true;
         if (!preview.setAutoZoomRatio(c.from)) {
-            running = false;
             Toast.makeText(activity, "Unable to set camera zoom.", Toast.LENGTH_LONG).show();
             return;
         }
-        frameTask = new Runnable() {
-            @Override public void run() {
-                if (!running || activePreview == null) return;
-                float t = clamp((SystemClock.elapsedRealtime() - startMs) / (c.duration * 1000f), 0f, 1f);
-                // Smoothstep eases both ends; logarithmic interpolation keeps perceived zoom more even.
-                float eased = t * t * (3f - 2f * t);
-                float ratio = c.from * (float)Math.pow(c.to / c.from, eased);
-                activePreview.setAutoZoomRatio(ratio);
-                if (t >= 1f) {
-                    running = false;
-                    frameTask = null;
-                    activePreview = null;
-                    return;
-                }
-                HANDLER.postDelayed(this, 16L);
+        activePreview = preview;
+        running = true;
+        final long began = SystemClock.elapsedRealtime();
+        final long legMs = Math.max(1L, (long)(c.duration * 1000f));
+        final long pauseMs = (long)(c.pause * 1000f);
+        final long passMs = legMs + pauseMs + (c.reverse ? legMs : 0L);
+        final long totalMs = passMs * c.cycles;
+
+        frameCallback = frameTimeNanos -> {
+            if (!running || activePreview == null) return;
+            long elapsed = Math.max(0L, SystemClock.elapsedRealtime() - began);
+            if (elapsed >= totalMs) {
+                activePreview.setAutoZoomRatio(c.reverse ? c.from : c.to);
+                stop();
+                return;
             }
+            long within = elapsed % passMs;
+            float ratio;
+            if (within < legMs) {
+                ratio = interpolate(c.from, c.to, within / (float)legMs, c.curve);
+            } else if (within < legMs + pauseMs) {
+                ratio = c.to;
+            } else if (c.reverse) {
+                ratio = interpolate(c.to, c.from,
+                        (within - legMs - pauseMs) / (float)legMs, c.curve);
+            } else {
+                ratio = c.to;
+            }
+            activePreview.setAutoZoomRatio(ratio);
+            Choreographer.getInstance().postFrameCallback(frameCallback);
         };
-        HANDLER.post(frameTask);
+        Choreographer.getInstance().postFrameCallback(frameCallback);
     }
 
     static void stop() {
         running = false;
-        if (frameTask != null) HANDLER.removeCallbacks(frameTask);
-        frameTask = null;
+        if (frameCallback != null) Choreographer.getInstance().removeFrameCallback(frameCallback);
+        frameCallback = null;
         activePreview = null;
     }
 }
