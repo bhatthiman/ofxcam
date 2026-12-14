@@ -25,7 +25,7 @@ public final class OfxcamLiveZoom {
     private static Choreographer.FrameCallback frameCallback;
 
     private static final String[] CURVES = {
-            "Linear", "Ease In-Out", "Ease In", "Ease Out", "Optical / Log"
+            "Linear", "Ease In-Out", "Ease In", "Ease Out", "Optical / Log", "Fast Start → Settle"
     };
 
     private static final class Config {
@@ -87,7 +87,7 @@ public final class OfxcamLiveZoom {
             try {
                 float a = parse(from), b = parse(to), seconds = parse(duration), hold = parse(pause);
                 int count = Integer.parseInt(cycles.getText().toString().trim());
-                if (!Float.isFinite(a) || !Float.isFinite(b) || !Float.isFinite(seconds) || !Float.isFinite(hold)
+                if (!isFinite(a) || !isFinite(b) || !isFinite(seconds) || !isFinite(hold))
                         || a <= 0f || b <= 0f || seconds < 0.2f || seconds > 120f
                         || hold < 0f || hold > 30f || count < 1 || count > 5)
                     throw new IllegalArgumentException("Check zoom values, duration, pause and cycle count (1–5).");
@@ -166,14 +166,26 @@ public final class OfxcamLiveZoom {
         return Math.max(lo, Math.min(hi, v));
     }
 
+    private static boolean isFinite(float value) {
+        return !Float.isNaN(value) && !Float.isInfinite(value);
+    }
+
     private static float interpolate(float from, float to, float t, int curve) {
         float x = clamp(t, 0f, 1f);
         switch (curve) {
-            case 1: x = x * x * (3f - 2f * x); break; // Ease In-Out
-            case 2: x = x * x; break;               // Ease In
+            case 1: { // Match the HTML reference's cubic ease-in-out mapped through optical zoom.
+                float eased = x < 0.5f ? 4f * x * x * x :
+                        1f - (float)Math.pow(-2f * x + 2f, 3.0) / 2f;
+                return from * (float)Math.pow(to / from, eased);
+            }
+            case 2: x = x * x; break; // Ease In
             case 3: x = 1f - (1f - x) * (1f - x); break; // Ease Out
             case 4: return from * (float)Math.pow(to / from, x); // Optical / logarithmic
-            default: break;                         // Linear
+            case 5: { // Match HTML reference: fast start, then settle.
+                float eased = 1f - (float)Math.pow(1f - x, 4.0);
+                return from * (float)Math.pow(to / from, eased);
+            }
+            default: break; // Linear
         }
         return from + (to - from) * x;
     }
