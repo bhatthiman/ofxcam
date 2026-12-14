@@ -133,7 +133,22 @@ if "auto_zoom_renderer" not in c2:
     public boolean setAutoZoomCropRatio(float ratio) {
         if( auto_zoom_renderer == null )
             return false;
-        auto_zoom_renderer.setZoom(ratio);
+        if( ratio < 1.0f ) {
+            int nearest = 0;
+            float error = Float.MAX_VALUE;
+            for( int i = 0; i < zoom_ratios.size(); i++ ) {
+                float candidate = zoom_ratios.get(i) / 100.0f;
+                float thisError = Math.abs(candidate - ratio);
+                if( thisError < error ) { error = thisError; nearest = i; }
+            }
+            setZoom(nearest, ratio);
+            auto_zoom_renderer.setZoom(1.0f);
+        }
+        else {
+            if( zoom_value_1x >= 0 )
+                setZoom(zoom_value_1x, 1.0f);
+            auto_zoom_renderer.setZoom(ratio);
+        }
         return true;
     }
 
