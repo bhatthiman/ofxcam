@@ -44,6 +44,8 @@ public final class OfxcamVideoRenderer {
     private int textureId;
     private int program;
     private int positionLocation, texCoordLocation, matrixLocation, cropLocation, samplerLocation;
+    private FloatBuffer verticesBuffer, texCoordsBuffer;
+    private final int[] surfaceWidth = new int[1], surfaceHeight = new int[1];
     private volatile float zoom = 1.0f;
     private volatile boolean encoderEnabled;
     private final AtomicBoolean framePending = new AtomicBoolean(false);
@@ -156,6 +158,8 @@ public final class OfxcamVideoRenderer {
         matrixLocation = GLES20.glGetUniformLocation(program, "uTextureMatrix");
         cropLocation = GLES20.glGetUniformLocation(program, "uCrop");
         samplerLocation = GLES20.glGetUniformLocation(program, "sTexture");
+        verticesBuffer = floats(-1, -1, 1, -1, -1, 1, 1, 1);
+        texCoordsBuffer = floats(0, 1, 1, 1, 0, 0, 1, 0);
         encoderEgl = EGL14.eglCreateWindowSurface(display, config, encoderSurface,
                 new int[]{EGL14.EGL_NONE}, 0);
         if (encoderEgl == EGL14.EGL_NO_SURFACE)
@@ -207,10 +211,9 @@ public final class OfxcamVideoRenderer {
     private void render(EGLSurface target, float[] matrix, float[] crop, long timestamp, boolean encoder) {
         if (!EGL14.eglMakeCurrent(display, target, target, context))
             return;
-        int[] width = new int[1], height = new int[1];
-        EGL14.eglQuerySurface(display, target, EGL14.EGL_WIDTH, width, 0);
-        EGL14.eglQuerySurface(display, target, EGL14.EGL_HEIGHT, height, 0);
-        GLES20.glViewport(0, 0, width[0], height[0]);
+        EGL14.eglQuerySurface(display, target, EGL14.EGL_WIDTH, surfaceWidth, 0);
+        EGL14.eglQuerySurface(display, target, EGL14.EGL_HEIGHT, surfaceHeight, 0);
+        GLES20.glViewport(0, 0, surfaceWidth[0], surfaceHeight[0]);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
         GLES20.glUseProgram(program);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
@@ -218,12 +221,12 @@ public final class OfxcamVideoRenderer {
         GLES20.glUniform1i(samplerLocation, 0);
         GLES20.glUniformMatrix4fv(matrixLocation, 1, false, matrix, 0);
         GLES20.glUniform4fv(cropLocation, 1, crop, 0);
-        FloatBuffer vertices = floats(-1, -1, 1, -1, -1, 1, 1, 1);
-        FloatBuffer coords = floats(0, 1, 1, 1, 0, 0, 1, 0);
+        verticesBuffer.position(0);
+        texCoordsBuffer.position(0);
         GLES20.glEnableVertexAttribArray(positionLocation);
-        GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, vertices);
+        GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, verticesBuffer);
         GLES20.glEnableVertexAttribArray(texCoordLocation);
-        GLES20.glVertexAttribPointer(texCoordLocation, 2, GLES20.GL_FLOAT, false, 0, coords);
+        GLES20.glVertexAttribPointer(texCoordLocation, 2, GLES20.GL_FLOAT, false, 0, texCoordsBuffer);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
         GLES20.glDisableVertexAttribArray(positionLocation);
         GLES20.glDisableVertexAttribArray(texCoordLocation);
