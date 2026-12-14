@@ -170,12 +170,14 @@ if "auto_zoom_renderer" not in c2:
         auto_zoom_output_width = outputWidth;
         auto_zoom_output_height = outputHeight;
         auto_zoom_target_fps = Math.max(1, targetFps);
-        if( auto_zoom_renderer != null )
+        if( auto_zoom_renderer != null ) {
             auto_zoom_renderer.setOutputSize(outputWidth, outputHeight);
+            auto_zoom_renderer.setZoom(1.0f);
+        }
         auto_zoom_optical_stages.clear();
         if( auto_zoom_renderer_requested )
             calculateAutoZoomOpticalStages();
-        if( auto_zoom_renderer_requested && zoom_value_1x >= 0 ) {
+        if( (auto_zoom_renderer_requested || auto_zoom_renderer != null) && zoom_value_1x >= 0 ) {
             setZoom(zoom_value_1x, 1.0f);
             auto_zoom_current_hardware_zoom = 1.0f;
         }
@@ -349,9 +351,10 @@ if "auto_zoom_renderer" not in c2:
                     // don't throw CameraControllerException here, as won't be caught""", 1)
 
     renderer_anchor = """            class MyStateCallback extends CameraCaptureSession.StateCallback {"""
-    renderer_setup = """            if( video_recorder != null && auto_zoom_renderer_requested &&
-                    !want_video_high_speed && !want_photo_video_recording &&
-                    cameraIdSPhysical == null && sessionType != SessionType.SESSIONTYPE_EXTENSION &&
+    renderer_setup = """            if( video_recorder != null &&
+                    (auto_zoom_renderer != null || (auto_zoom_renderer_requested &&
+                     !want_video_high_speed && !want_photo_video_recording &&
+                     cameraIdSPhysical == null && sessionType != SessionType.SESSIONTYPE_EXTENSION)) &&
                     surface_texture != null && video_recorder_surface != null ) {
                 try {
                     if( auto_zoom_renderer == null ) {
@@ -490,7 +493,7 @@ if "auto_zoom_renderer" not in c2:
         reuse_anchor = """        createCaptureSession(true, null, null, video_recorder, want_photo_video_recording);"""
         reuse_replacement = """        // reuse Auto Zoom renderer for video recorder when preview is already on GLES
         if( auto_zoom_renderer != null && auto_zoom_camera_surface != null && captureSession != null &&
-                auto_zoom_renderer_requested ) {
+                true ) {
             auto_zoom_renderer.attachEncoderSurface(video_recorder_surface);
             previewBuilder.addTarget(auto_zoom_camera_surface);
             setRepeatingRequest();
