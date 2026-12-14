@@ -265,8 +265,7 @@ if "auto_zoom_renderer" not in c2:
         raise SystemExit("Could not locate Camera2 createCaptureSession close point")
     close_line = "        closeCaptureSession();"
     c2 = c2[:close_pos] + close_line + """
-        if( video_recorder == null )
-            releaseAutoZoomRenderer();""" + c2[close_pos + len(close_line):]
+        releaseAutoZoomRenderer();""" + c2[close_pos + len(close_line):]
 
     renderer_anchor = """            class MyStateCallback extends CameraCaptureSession.StateCallback {"""
     renderer_setup = """            if( video_recorder != null && auto_zoom_renderer_requested &&
