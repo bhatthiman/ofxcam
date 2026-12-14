@@ -79,7 +79,7 @@ if "setAutoZoomRenderer(" not in ps:
     anchor = "camera_controller.initVideoRecorderPostPrepare(local_video_recorder, want_photo_video_recording);"
     replacement = """camera_controller.setAutoZoomRenderer(
                         OfxcamLiveZoom.shouldUseRenderer((Activity)getContext()),
-                        profile.videoFrameWidth, profile.videoFrameHeight);
+                        profile.videoFrameWidth, profile.videoFrameHeight, profile.videoFrameRate);
                 camera_controller.initVideoRecorderPostPrepare(local_video_recorder, want_photo_video_recording);"""
     if anchor not in ps:
         raise SystemExit("Could not locate video recorder preparation call")
@@ -93,7 +93,7 @@ controller_text = controller.read_text(encoding="utf-8")
 if "setAutoZoomRenderer" not in controller_text:
     anchor = "    public abstract void initVideoRecorderPrePrepare(MediaRecorder video_recorder);"
     methods = """    /** Optional GLES crop renderer used by the Auto Zoom video path. */
-    public void setAutoZoomRenderer(boolean enabled, int outputWidth, int outputHeight) {}
+    public void setAutoZoomRenderer(boolean enabled, int outputWidth, int outputHeight, int targetFps) {}
     /** Set the residual crop magnification; false means use the regular camera zoom API. */
     public boolean setAutoZoomCropRatio(float ratio) { return false; }
     public void startAutoZoomRenderer() {}
@@ -133,7 +133,7 @@ if "auto_zoom_renderer" not in c2:
     field_anchor = "    private Surface video_recorder_surface;"
     fields = """    private Surface video_recorder_surface;
     private boolean auto_zoom_renderer_requested;
-    private int auto_zoom_output_width, auto_zoom_output_height;
+    private int auto_zoom_output_width, auto_zoom_output_height, auto_zoom_target_fps;
     private OfxcamVideoRenderer auto_zoom_renderer;
     private Surface auto_zoom_camera_surface;
     private final ArrayList<Float> auto_zoom_optical_stages = new ArrayList<>();"""
@@ -143,10 +143,11 @@ if "auto_zoom_renderer" not in c2:
 
     method_anchor = "    @Override\n    public void initVideoRecorderPrePrepare(MediaRecorder video_recorder) {"
     methods = """    @Override
-    public void setAutoZoomRenderer(boolean enabled, int outputWidth, int outputHeight) {
+    public void setAutoZoomRenderer(boolean enabled, int outputWidth, int outputHeight, int targetFps) {
         auto_zoom_renderer_requested = enabled && outputWidth > 0 && outputHeight > 0;
         auto_zoom_output_width = outputWidth;
         auto_zoom_output_height = outputHeight;
+        auto_zoom_target_fps = Math.max(1, targetFps);
         auto_zoom_optical_stages.clear();
         if( auto_zoom_renderer_requested )
             calculateAutoZoomOpticalStages();
@@ -275,13 +276,30 @@ if "auto_zoom_renderer" not in c2:
                             streamMap.getOutputSizes(SurfaceTexture.class) : null;
                     android.util.Size sourceSize = null;
                     long largestArea = -1;
+                    long requiredFrameDuration = 1000000000L / Math.max(1, auto_zoom_target_fps);
                     if( textureSizes != null ) {
                         for(android.util.Size size : textureSizes) {
                             if( size.getWidth() <= 4096 && size.getHeight() <= 2160 ) {
+                                long frameDuration = streamMap.getOutputMinFrameDuration(SurfaceTexture.class, size);
+                                if( frameDuration > 0 && frameDuration > requiredFrameDuration )
+                                    continue;
                                 long area = (long)size.getWidth() * size.getHeight();
                                 if( area > largestArea ) {
                                     largestArea = area;
                                     sourceSize = size;
+                                }
+                            }
+                        }
+                        // If no stream meets the requested frame cadence, use the
+                        // largest advertised texture stream rather than failing video.
+                        if( sourceSize == null ) {
+                            for(android.util.Size size : textureSizes) {
+                                if( size.getWidth() <= 4096 && size.getHeight() <= 2160 ) {
+                                    long area = (long)size.getWidth() * size.getHeight();
+                                    if( area > largestArea ) {
+                                        largestArea = area;
+                                        sourceSize = size;
+                                    }
                                 }
                             }
                         }
