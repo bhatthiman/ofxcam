@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Camera2 input SurfaceTexture -> GLES centre crop -> Open Camera preview and
  * MediaRecorder output. EGL/GL calls stay on one render thread.
  */
-final class OfxcamVideoRenderer {
+public final class OfxcamVideoRenderer {
     private final Surface previewSurface;
     private final Surface encoderSurface;
     private final int sourceWidth;
@@ -49,7 +49,7 @@ final class OfxcamVideoRenderer {
     private final AtomicBoolean framePending = new AtomicBoolean(false);
     private volatile boolean released;
 
-    OfxcamVideoRenderer(Surface previewSurface, Surface encoderSurface,
+    public OfxcamVideoRenderer(Surface previewSurface, Surface encoderSurface,
                         int sourceWidth, int sourceHeight,
                         int outputWidth, int outputHeight) {
         if (previewSurface == null || encoderSurface == null ||
@@ -65,7 +65,7 @@ final class OfxcamVideoRenderer {
         this.outputHeight = outputHeight;
     }
 
-    Surface start() throws Exception {
+    public Surface start() throws Exception {
         thread.start();
         handler = new Handler(thread.getLooper());
         CountDownLatch ready = new CountDownLatch(1);
@@ -96,10 +96,10 @@ final class OfxcamVideoRenderer {
         return inputSurface;
     }
 
-    void startEncoder() { encoderEnabled = true; }
-    void stopEncoder() { encoderEnabled = false; }
+    public void startEncoder() { encoderEnabled = true; }
+    public void stopEncoder() { encoderEnabled = false; }
 
-    void setZoom(float value) {
+    public void setZoom(float value) {
         if (Float.isFinite(value) && value >= 1.0f)
             zoom = value;
     }
@@ -248,7 +248,7 @@ final class OfxcamVideoRenderer {
         return id;
     }
 
-    void release() {
+    public void release() {
         if (released)
             return;
         released = true;
