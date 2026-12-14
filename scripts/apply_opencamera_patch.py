@@ -293,11 +293,10 @@ if "auto_zoom_renderer" not in c2:
             float thisError = Math.abs(candidate - hardwareZoom);
             if( thisError < error ) { error = thisError; nearest = i; }
         }
-        float clampedHardware = zoom_ratios.get(nearest) / 100.0f;
         if( auto_zoom_current_hardware_zoom < 0.0f ||
-                Math.abs(clampedHardware - auto_zoom_current_hardware_zoom) > 0.001f ) {
-            setHardwareZoom(nearest, clampedHardware);
-            auto_zoom_current_hardware_zoom = clampedHardware;
+                Math.abs(hardwareZoom - auto_zoom_current_hardware_zoom) > 0.001f ) {
+            setHardwareZoom(nearest, hardwareZoom);
+            auto_zoom_current_hardware_zoom = hardwareZoom;
         }
         int requestedIndex = 0;
         float requestedError = Float.MAX_VALUE;
@@ -308,7 +307,7 @@ if "auto_zoom_renderer" not in c2:
         }
         current_zoom_value = requestedIndex;
         auto_zoom_effective_ratio = ratio;
-        auto_zoom_renderer.setZoom(Math.max(1.0f, ratio / clampedHardware));
+        auto_zoom_renderer.setZoom(Math.max(1.0f, ratio / hardwareZoom));
         return true;
     }
 
