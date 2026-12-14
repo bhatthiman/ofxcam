@@ -276,6 +276,7 @@ class GpuZoomRenderer(
                 cameraTexture?.setOnFrameAvailableListener(null)
                 cameraSurface?.release()
                 cameraSurface = null
+                previewSurface.release()
                 cameraTexture?.release()
                 cameraTexture = null
                 if (encoderEglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, encoderEglSurface)
