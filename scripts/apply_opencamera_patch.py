@@ -104,6 +104,15 @@ if "setAutoZoomRenderer" not in controller_text:
         raise SystemExit("Could not locate CameraController video recorder hooks")
     controller.write_text(controller_text.replace(anchor, methods + anchor, 1), encoding="utf-8")
 
+# Preview owns recording lifecycle, so make the Auto Zoom cancellation hook visible there.
+ps = preview.read_text(encoding="utf-8")
+if "import net.sourceforge.opencamera.OfxcamLiveZoom;" not in ps:
+    import_anchor = "import net.sourceforge.opencamera.MyDebug;"
+    if import_anchor not in ps:
+        raise SystemExit("Could not locate Preview imports for Auto Zoom")
+    ps = ps.replace(import_anchor, import_anchor + "\\nimport net.sourceforge.opencamera.OfxcamLiveZoom;", 1)
+preview.write_text(ps, encoding="utf-8")
+
 # Toggle the encoder EGL target only after MediaRecorder.start(), and stop
 # submitting frames immediately before MediaRecorder.stop().
 ps = preview.read_text(encoding="utf-8")
@@ -117,7 +126,8 @@ if "camera_controller.startAutoZoomRenderer();" not in ps:
 if "camera_controller.stopAutoZoomRenderer();" not in ps:
     stop_anchor = """                if( MyDebug.LOG )
                     Log.d(TAG, "about to call video_recorder.stop()");"""
-    stop_replacement = """                camera_controller.stopAutoZoomRenderer();
+    stop_replacement = """                OfxcamLiveZoom.stop();
+                camera_controller.stopAutoZoomRenderer();
                 if( MyDebug.LOG )
                     Log.d(TAG, "about to call video_recorder.stop()");"""
     if stop_anchor not in ps:
