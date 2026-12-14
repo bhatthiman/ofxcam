@@ -39,7 +39,7 @@ final class OfxcamCropGeometry {
                            float requestedZoom) {
         if (sourceWidth <= 0 || sourceHeight <= 0 ||
                 outputWidth <= 0 || outputHeight <= 0 ||
-                !Float.isFinite(requestedZoom) || requestedZoom < 1f) {
+                (Float.isNaN(requestedZoom) || Float.isInfinite(requestedZoom)) || requestedZoom < 1f) {
             throw new IllegalArgumentException("Invalid source, output or zoom dimensions");
         }
 
@@ -52,9 +52,6 @@ final class OfxcamCropGeometry {
             baseHeight = (int)Math.floor(sourceWidth / outputAspect);
         }
 
-        float losslessLimit = Math.min(
-                baseWidth / (float)outputWidth,
-                baseHeight / (float)outputHeight);
         float effectiveZoom = requestedZoom;
         int cropWidth = Math.max(1, Math.min(baseWidth,
                 (int)Math.floor(baseWidth / (double)effectiveZoom)));
@@ -76,8 +73,8 @@ final class OfxcamCropGeometry {
     static float maximumLosslessZoom(int sourceWidth, int sourceHeight,
                                      int outputWidth, int outputHeight) {
         Crop base = centreCrop(sourceWidth, sourceHeight, outputWidth, outputHeight, 1f);
-        return Math.max(1f, Math.min(
+        return Math.min(
                 base.width / (float)outputWidth,
-                base.height / (float)outputHeight));
+                base.height / (float)outputHeight);
     }
 }
