@@ -315,11 +315,28 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
     onRequestPermission: () -> Unit,
     onOpenGallery: () -> Unit
 ) {
+    val context = LocalContext.current
+    val zoomPrefs = remember { context.getSharedPreferences("auto_zoom_settings", Context.MODE_PRIVATE) }
     var recording by remember { mutableStateOf(false) }
     var autoZoomEnabled by remember { mutableStateOf(true) }
-    var zoomTarget by remember { mutableFloatStateOf(6f) }
-    var zoomDuration by remember { mutableFloatStateOf(5f) }
+    var zoomTarget by remember { mutableFloatStateOf(zoomPrefs.getFloat("target", 3f)) }
+    var zoomDuration by remember { mutableFloatStateOf(zoomPrefs.getFloat("duration", 5f)) }
+    var zoomPause by remember { mutableFloatStateOf(zoomPrefs.getFloat("pause", 0.3f)) }
+    var zoomReverse by remember { mutableStateOf(zoomPrefs.getBoolean("reverse", true)) }
+    var zoomCycles by remember { mutableIntStateOf(zoomPrefs.getInt("cycles", 1).coerceIn(1, 5)) }
+    var zoomCurve by remember { mutableStateOf(runCatching { ZoomCurve.valueOf(zoomPrefs.getString("curve", "LINEAR") ?: "LINEAR") }.getOrDefault(ZoomCurve.LINEAR)) }
+    var curveMenuExpanded by remember { mutableStateOf(false) }
     var autoZoomRunning by remember { mutableStateOf(false) }
+    LaunchedEffect(zoomTarget, zoomDuration, zoomPause, zoomReverse, zoomCycles, zoomCurve) {
+        zoomPrefs.edit()
+            .putFloat("target", zoomTarget)
+            .putFloat("duration", zoomDuration)
+            .putFloat("pause", zoomPause)
+            .putBoolean("reverse", zoomReverse)
+            .putInt("cycles", zoomCycles)
+            .putString("curve", zoomCurve.name)
+            .apply()
+    }
     LaunchedEffect(status) {
         if (status.contains("failed", ignoreCase = true) || status.contains("could not start", ignoreCase = true)) recording = false
         if (status.startsWith("Recording")) recording = true
@@ -367,8 +384,32 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                         if (zoomTarget <= zoom + 0.05f) {
                             Text("Select a target above the current zoom (${"%.1f".format(zoom)}×).", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("Zoom duration · ${zoomDuration.roundToInt()} seconds", color = Mint)
+                        Text("Zoom duration · ${zoomDuration.roundToInt()} seconds per direction", color = Mint)
                         Slider(value = zoomDuration, onValueChange = { zoomDuration = it }, valueRange = 2f..12f, enabled = !recording)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Curve", color = Color.White, modifier = Modifier.weight(1f))
+                            Box {
+                                TextButton(onClick = { curveMenuExpanded = true }, enabled = !recording) {
+                                    Text(zoomCurve.name.replace('_', ' '), color = Mint)
+                                }
+                                DropdownMenu(expanded = curveMenuExpanded, onDismissRequest = { curveMenuExpanded = false }) {
+                                    ZoomCurve.entries.forEach { curve ->
+                                        DropdownMenuItem(
+                                            text = { Text(curve.name.replace('_', ' ')) },
+                                            onClick = { zoomCurve = curve; curveMenuExpanded = false }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text("Pause at target · ${"%.1f".format(zoomPause)} s", color = Mint)
+                        Slider(value = zoomPause, onValueChange = { zoomPause = it }, valueRange = 0f..3f, enabled = !recording)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = zoomReverse, onCheckedChange = { zoomReverse = it }, enabled = !recording)
+                            Text("Reverse to starting zoom", color = Color.White)
+                        }
+                        Text("Cycles · $zoomCycles", color = Mint)
+                        Slider(value = zoomCycles.toFloat(), onValueChange = { zoomCycles = it.roundToInt().coerceIn(1, 5) }, valueRange = 1f..5f, steps = 3, enabled = !recording)
                     }
                 }
             }
@@ -415,10 +456,10 @@ private fun configurePreviewTransform(view: TextureView, previewSize: Size, sens
                         autoZoomRunning = controller.startAutoZoom(
                             target = maxOf(zoomTarget, zoom + 0.2f),
                             durationMs = (zoomDuration * 1000f).toLong(),
-                            curve = ZoomCurve.EASE_IN_OUT,
-                            pauseAtEndMs = 300L,
-                            reverse = true,
-                            cycles = 1
+                            curve = zoomCurve,
+                            pauseAtEndMs = (zoomPause * 1000f).toLong(),
+                            reverse = zoomReverse,
+                            cycles = zoomCycles
                         )
                     }
                 },
