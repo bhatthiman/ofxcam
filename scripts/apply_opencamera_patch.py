@@ -184,8 +184,12 @@ if "auto_zoom_renderer" not in c2:
                 for(float focal : logicalFocals)
                     if( focal > 0 ) { reference = focal / logicalSensor.getWidth(); break; }
             }
-            if( reference <= 0.0f )
-                reference = minZoom < 1.0f ? scales.get(scales.size() - 1) : scales.get(0);
+            if( reference <= 0.0f ) {
+                if( scales.size() >= 3 )
+                    reference = scales.get(scales.size() / 2);
+                else
+                    reference = minZoom < 1.0f ? scales.get(scales.size() - 1) : scales.get(0);
+            }
             for(float scale : scales) {
                 float stage = scale / reference;
                 if( stage >= minZoom && stage <= zoom_ratios.get(zoom_ratios.size() - 1) / 100.0f &&
