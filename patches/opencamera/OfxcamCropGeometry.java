@@ -55,7 +55,7 @@ final class OfxcamCropGeometry {
         float losslessLimit = Math.min(
                 baseWidth / (float)outputWidth,
                 baseHeight / (float)outputHeight);
-        float effectiveZoom = Math.min(requestedZoom, Math.max(1f, losslessLimit));
+        float effectiveZoom = requestedZoom;
         int cropWidth = Math.max(1, Math.min(baseWidth,
                 (int)Math.floor(baseWidth / (double)effectiveZoom)));
         int cropHeight = Math.max(1, Math.min(baseHeight,
