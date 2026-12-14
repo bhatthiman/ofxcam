@@ -1,36 +1,28 @@
-# ofxcam Open Camera integration branch
+# Auto Zoom for Open Camera
 
-This branch is deliberately separate from `main`, which retains the existing standalone Android prototype.
+A focused Open Camera enhancement: save a zoom move once, then trigger it manually during any video recording.
 
-## Chosen foundation
+## User flow
 
-Use the upstream [Open Camera source](https://sourceforge.net/p/opencamera/code/ci/master/tree/) as the Android camera application foundation. Open Camera is GPL-3.0-or-later and already supplies camera preview, still/video capture, Camera2 support, controls, media saving and device-specific compatibility work.
+1. Tap **Auto Zoom** while not recording to review or edit the saved preferences.
+2. Set the starting magnification, ending magnification and duration, then tap **Save**.
+3. Start video recording with Open Camera as usual.
+4. Tap **Auto Zoom** on the camera screen to run the saved move. Tap again to stop it early.
 
-A GitHub mirror is available at [UDeedIt/Open-Camera](https://github.com/UDeedIt/Open-Camera), but the canonical upstream remains SourceForge. Prefer the canonical source for importing and syncing.
+Preferences are stored locally with Android SharedPreferences and remain available when the app is reopened.
 
-## Licensing decision
+## Implementation
 
-This branch is intended to become GPL-3.0-or-later. Open Camera's GPL terms cannot be combined into a distributed MIT-only derivative. Preserve upstream copyright notices, attribution, license texts and notices for bundled dependencies. Do not remove original authorship. This change applies to this branch only; `main` remains untouched.
+- Open Camera remains responsible for camera preview, recording, media storage and camera compatibility.
+- The feature adds a small trajectory runner and one Preview zoom-ratio method.
+- The default motion uses smoothstep easing and logarithmic magnification interpolation.
+- Zoom requests are scheduled at approximately 60 updates per second. Actual smoothness depends on the device camera API, sensor, encoder and vendor implementation; this does not guarantee identical motion on every device.
+- Camera1 devices may expose only discrete zoom steps. Camera2 devices may support finer ratio updates.
 
-## Architecture
+## Build
 
-- Keep Open Camera's existing camera lifecycle, preview, capture, video and storage pipeline.
-- Add an ofxcam Effects entry point and Studio screen without replacing the default camera UI.
-- Implement deterministic single-image processing as a separate module, ported from the HTML reference.
-- Implement live zoom trajectories through Open Camera's camera zoom request path.
-- Add GPU/encoder integration only for effects that must be rendered live into video.
-- Keep multi-frame alignment separate from single-image transformations.
-- Preserve original media; write processed media as new files.
+The GitHub Actions workflow checks out the Open Camera submodule, applies the small integration patch and builds a debug APK.
 
-## Development sequence
+## Licensing
 
-1. Import upstream Open Camera source and build an unchanged baseline APK.
-2. Add ofxcam branding/entry point and a minimal Effects/Studio screen.
-3. Port HTML single-image Zoom Burst, Spiral Zoom Burst and Spin exactly.
-4. Add smooth zoom-in/out video trajectories using the existing camera controller.
-5. Add live Spin, Strobo and Echo only after the first APK is stable.
-6. Add multi-image registration and portrait-blur video as later milestones.
-
-## Important status
-
-This commit establishes the isolated branch and integration plan. It does not yet contain imported Open Camera source or a buildable Open Camera-derived APK. The next coding operation is to import the upstream source tree into this branch, then verify an unchanged baseline build before modifying camera code.
+This derivative integration is distributed under **GNU GPL version 3 or later**, compatible with Open Camera's GPL-3.0-or-later licensing. Preserve all Open Camera copyright notices, attribution and third-party license notices. See [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html).
