@@ -198,6 +198,7 @@ public final class OfxcamLiveZoom {
         }
         activePreview = preview;
         running = true;
+        Toast.makeText(activity, "Auto Zoom started.", Toast.LENGTH_SHORT).show();
         final long began = SystemClock.elapsedRealtime();
         final long legMs = Math.max(1L, (long)(c.duration * 1000f));
         final long pauseMs = (long)(c.pause * 1000f);
@@ -209,6 +210,7 @@ public final class OfxcamLiveZoom {
             long elapsed = Math.max(0L, SystemClock.elapsedRealtime() - began);
             if (elapsed >= totalMs) {
                 activePreview.setAutoZoomRatio(c.reverse ? c.from : c.to);
+                Toast.makeText(activity, "Auto Zoom complete.", Toast.LENGTH_SHORT).show();
                 stop();
                 return;
             }
