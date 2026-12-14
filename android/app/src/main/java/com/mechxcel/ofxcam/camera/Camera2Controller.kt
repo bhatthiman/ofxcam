@@ -50,6 +50,8 @@ class Camera2Controller(private val context: Context) {
     private var session: CameraCaptureSession? = null
     private var previewRequest: CaptureRequest.Builder? = null
     private var previewSurface: Surface? = null
+    private var displaySurface: Surface? = null
+    private var gpuRenderer: GpuZoomRenderer? = null
     private var imageReader: ImageReader? = null
     private var mediaRecorder: MediaRecorder? = null
     private var recordingFile: File? = null
@@ -145,7 +147,7 @@ class Camera2Controller(private val context: Context) {
             onStatus?.invoke("Waiting for preview surface")
             return
         }
-        if (previewSurface === surface && (opening || device != null)) return
+        if (displaySurface === surface && (opening || device != null)) return
 
         stop()
         val info = runCatching { deviceInfo ?: inspectBackCamera() }.getOrElse {
@@ -156,13 +158,19 @@ class Camera2Controller(private val context: Context) {
         val maxZoom = info.zoomMax.coerceAtMost(18f)
         zoom = zoom.coerceIn(minZoom.coerceAtMost(maxZoom), maxZoom)
 
-        previewSurface = surface
+        displaySurface = surface
         opening = true
         try {
-            // Use the SurfaceView's measured buffer dimensions. Forcing a
-            // landscape fixed buffer into a portrait view left unused black
-            // regions on some devices.
             startThread()
+            val renderer = GpuZoomRenderer(
+                surface,
+                info.videoSourceSize.width,
+                info.videoSourceSize.height,
+                info.videoSize.width,
+                info.videoSize.height
+            )
+            previewSurface = renderer.start()
+            gpuRenderer = renderer
             imageReader = ImageReader.newInstance(info.jpegSize.width, info.jpegSize.height, ImageFormat.JPEG, 2).apply {
             setOnImageAvailableListener({ reader ->
                 val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
@@ -227,7 +235,8 @@ class Camera2Controller(private val context: Context) {
                 addTarget(preview)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                applyZoom(this, zoom)
+                applyZoom(this, hardwareZoomFor(zoom))
+                gpuRenderer?.setZoom(digitalCropFor(zoom))
             }
             camera.createCaptureSession(listOf(preview, readerSurface), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(configured: CameraCaptureSession) {
@@ -260,10 +269,22 @@ class Camera2Controller(private val context: Context) {
         val minZoom = max(0.5f, info.zoomMin).coerceAtMost(maxZoom)
         zoom = requested.coerceIn(minZoom, maxZoom)
         val builder = previewRequest ?: return zoom
-        applyZoom(builder, zoom)
+        applyZoom(builder, hardwareZoomFor(zoom))
+        gpuRenderer?.setZoom(digitalCropFor(zoom))
         runCatching { session?.setRepeatingRequest(builder.build(), null, handler) }
             .onFailure { onStatus?.invoke("Zoom update failed: ${it.message}") }
         return zoom
+    }
+
+    private fun hardwareZoomFor(requested: Float): Float {
+        val info = deviceInfo ?: return requested
+        val stage = info.opticalZoomLevels.filter { it <= requested + 0.001f }.maxOrNull()
+        return (stage ?: info.zoomMin).coerceIn(info.zoomMin, info.zoomMax)
+    }
+
+    private fun digitalCropFor(requested: Float): Float {
+        val hardware = hardwareZoomFor(requested)
+        return (requested / hardware).coerceAtLeast(1f)
     }
 
     private fun applyZoom(builder: CaptureRequest.Builder, value: Float) {
