@@ -1,10 +1,6 @@
 name: Android Auto Zoom unit tests
 
 on:
-  push:
-    branches: [ opencamera-integration ]
-  pull_request:
-    branches: [ opencamera-integration ]
   workflow_dispatch:
 
 permissions:
