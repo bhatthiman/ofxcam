@@ -106,7 +106,7 @@ public final class OfxcamLiveZoom {
         dialog.show();
     }
 
-    static boolean shouldUseRenderer(Activity activity) {
+    public static boolean shouldUseRenderer(Activity activity) {
         SharedPreferences p = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
         return p.contains("from") && p.contains("to");
     }
