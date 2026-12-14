@@ -2,6 +2,8 @@ name: Open Camera with Auto Zoom
 
 on:
   workflow_dispatch:
+  push:
+    branches: [opencamera-integration]
 
 permissions:
   contents: read
