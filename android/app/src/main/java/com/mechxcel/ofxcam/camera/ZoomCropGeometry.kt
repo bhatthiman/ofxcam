@@ -1,10 +1,11 @@
 package com.mechxcel.ofxcam.camera
 
-import android.util.Size
 import kotlin.math.max
 import kotlin.math.min
 
 /** Pixel-space crop for a centred, aspect-ratio-preserving digital zoom. */
+data class PixelSize(val width: Int, val height: Int)
+
 data class ZoomCropRect(
     val left: Int,
     val top: Int,
@@ -26,7 +27,7 @@ object ZoomCropGeometry {
      * outputRect) operation. Zoom 1 fills the requested output aspect ratio without
      * stretching; increasing zoom progressively reduces the source rectangle.
      */
-    fun calculate(source: Size, output: Size, zoom: Float): ZoomCropRect {
+    fun calculate(source: PixelSize, output: PixelSize, zoom: Float): ZoomCropRect {
         require(source.width > 0 && source.height > 0)
         require(output.width > 0 && output.height > 0)
         require(zoom.isFinite() && zoom >= 1f)
