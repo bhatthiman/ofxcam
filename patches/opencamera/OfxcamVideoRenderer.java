@@ -118,7 +118,7 @@ public final class OfxcamVideoRenderer {
     }
 
     public void setZoom(float value) {
-        if (Float.isFinite(value) && value >= 1.0f)
+        if (!Float.isNaN(value) && !Float.isInfinite(value) && value >= 1.0f)
             zoom = value;
     }
 
