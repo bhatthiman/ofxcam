@@ -14,6 +14,7 @@ import android.os.HandlerThread
 import android.util.Size
 import android.view.Surface
 import kotlin.math.max
+import kotlin.math.abs
 
 data class PhysicalLensInfo(
     val physicalId: String,
@@ -86,11 +87,15 @@ class Camera2Controller(private val context: Context) {
             ?: videoSizes.maxByOrNull { it.width.toLong() * it.height }
             ?: error("Camera $id has no MediaRecorder output size")
         val previewSizes = map.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
-        val preview = previewSizes
-            .filter { it.width <= 1920 && it.height <= 1440 }
-            .maxByOrNull { it.width.toLong() * it.height }
-            ?: previewSizes.maxByOrNull { it.width.toLong() * it.height }
-            ?: error("Camera $id has no SurfaceTexture preview size")
+        val videoAspect = video.width.toDouble() / video.height
+        val previewCandidates = previewSizes.filter { it.width <= 1920 && it.height <= 1440 }
+        val preview = previewCandidates.minWithOrNull(
+            compareBy<Size> { abs(it.width.toDouble() / it.height - videoAspect) }
+                .thenByDescending { it.width.toLong() * it.height }
+        ) ?: previewSizes.minWithOrNull(
+            compareBy<Size> { abs(it.width.toDouble() / it.height - videoAspect) }
+                .thenByDescending { it.width.toLong() * it.height }
+        ) ?: error("Camera $id has no SurfaceTexture preview size")
         val videoSource = previewSizes
             .filter { it.width <= 3840 && it.height <= 2160 }
             .maxByOrNull { it.width.toLong() * it.height }
