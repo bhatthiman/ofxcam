@@ -96,8 +96,26 @@ public final class OfxcamVideoRenderer {
         return inputSurface;
     }
 
-    public void startEncoder() { encoderEnabled = true; }
-    public void stopEncoder() { encoderEnabled = false; }
+    public void startEncoder() { setEncoderEnabled(true); }
+    public void stopEncoder() { setEncoderEnabled(false); }
+
+    private void setEncoderEnabled(boolean enabled) {
+        if( handler == null || released ) {
+            encoderEnabled = enabled;
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        handler.post(() -> {
+            encoderEnabled = enabled;
+            latch.countDown();
+        });
+        try {
+            latch.await(1, TimeUnit.SECONDS);
+        }
+        catch(InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 
     public void setZoom(float value) {
         if (Float.isFinite(value) && value >= 1.0f)
