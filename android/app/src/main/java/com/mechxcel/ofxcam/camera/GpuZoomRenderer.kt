@@ -302,7 +302,6 @@ class GpuZoomRenderer(
                     cameraTexture?.setOnFrameAvailableListener(null)
                     cameraSurface?.release()
                     cameraSurface = null
-                    previewSurface.release()
                     cameraTexture?.release()
                     cameraTexture = null
                     if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
@@ -314,6 +313,7 @@ class GpuZoomRenderer(
                         if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(eglDisplay, eglContext)
                         EGL14.eglTerminate(eglDisplay)
                     }
+                    previewSurface.release()
                 } finally {
                     latch.countDown()
                 }
