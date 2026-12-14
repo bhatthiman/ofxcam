@@ -30,8 +30,8 @@ public final class OfxcamVideoRenderer {
     private Surface encoderSurface;
     private final int sourceWidth;
     private final int sourceHeight;
-    private final int outputWidth;
-    private final int outputHeight;
+    private volatile int outputWidth;
+    private volatile int outputHeight;
     private final HandlerThread thread = new HandlerThread("OpenCameraAutoZoomGL");
     private Handler handler;
     private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
@@ -96,6 +96,13 @@ public final class OfxcamVideoRenderer {
         return inputSurface;
     }
 
+    public void setOutputSize(int width, int height) {
+        if( width > 0 && height > 0 ) {
+            outputWidth = width;
+            outputHeight = height;
+        }
+    }
+
     public void attachEncoderSurface(Surface surface) {
         if( surface == null || !surface.isValid() )
             throw new IllegalArgumentException("Invalid MediaRecorder surface");
@@ -111,6 +118,10 @@ public final class OfxcamVideoRenderer {
                         new int[]{EGL14.EGL_NONE}, 0);
                 if( encoderEgl == EGL14.EGL_NO_SURFACE )
                     throw new IllegalStateException("Unable to create encoder EGL surface");
+                int[] width = new int[1], height = new int[1];
+                EGL14.eglQuerySurface(display, encoderEgl, EGL14.EGL_WIDTH, width, 0);
+                EGL14.eglQuerySurface(display, encoderEgl, EGL14.EGL_HEIGHT, height, 0);
+                setOutputSize(width[0], height[0]);
                 encoderEnabled = false;
             }
             catch(Throwable e) { error[0] = e; }
