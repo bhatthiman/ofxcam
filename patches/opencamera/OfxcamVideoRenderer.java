@@ -417,6 +417,6 @@ public final class OfxcamVideoRenderer {
             "vTexCoord=(uTextureMatrix*vec4(p,0.0,1.0)).xy; }";
     private static final String FRAGMENT_SHADER =
             "#extension GL_OES_EGL_image_external : require\n" +
-            "precision mediump float; uniform samplerExternalOES sTexture;" +
+            "precision highp float; uniform samplerExternalOES sTexture;" +
             "varying vec2 vTexCoord; void main(){ gl_FragColor=texture2D(sTexture,vTexCoord); }";
 }
